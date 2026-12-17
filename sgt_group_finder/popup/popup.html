@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>SGT Frontier Group Finder</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../icon/icon.png" alt="" width="22" height="22">
+    <div>
+      <h1>Frontier Group Finder</h1>
+      <p class="sub">Tìm group Facebook / LinkedIn → thêm vào ma trận</p>
+    </div>
+  </header>
+
+  <section id="updatePanel" hidden class="card"><p>Phiên bản mới cần tải lại tiện ích. Bấm nút dưới để giữ nhóm chưa xếp. Key phiên hiện tại sẽ bị xóa.</p><button id="reloadExtension" class="primary">Tải lại tiện ích</button></section>
+  <section class="card">
+    <h2>Gemini · Facebook Group</h2>
+    <div class="row" style="margin-top:9px">
+      <button class="link" id="aiKey" aria-expanded="false" aria-controls="keyPanel">Gemini API key</button>
+      <button class="link" id="aiBlacklist">Blacklist</button>
+    </div>
+    <form id="keyPanel" hidden autocomplete="off" style="margin-top:12px">
+      <label>Gemini API key
+        <input id="keyInput" type="password" placeholder="Dán key vào đây" required autocomplete="off">
+      </label>
+      <div class="row">
+        <button class="primary" type="submit">Lưu key</button>
+        <button class="link" type="button" id="keyClose">Đóng</button>
+      </div>
+      <p class="hint">Key chỉ được lưu trong phiên Chrome này.</p>
+      <button class="link" type="button" id="keyRemove" hidden>Xóa key đã lưu</button>
+      <div id="keyNotice" class="hint" role="status"></div>
+    </form>
+  </section>
+<section id="blocked" class="card" hidden><h2>Blacklist Facebook</h2>
+<p class="hint">Chặn thủ công áp dụng cho mọi quốc gia. Nhóm sai quốc gia được tự chặn cho mọi ngành tại nước đang tìm. Nhóm cần kiểm tra chỉ bị bỏ qua trong ô quốc gia và ngành đã tìm. Gỡ để cho phép xét lại.</p>
+<form id="blockForm"><label>Link nhóm<input type="text" id="link" placeholder="https://facebook.com/groups/…" required></label>
+<button class="primary">Thêm vào Blacklist</button> <button type="button" class="link" id="closeBlocked">Đóng</button></form>
+<button class="link" id="allBlocks" hidden>Xem toàn bộ Blacklist</button>
+<p id="feedback" role="status"></p><div id="list"></div>
+</section>
+  <section id="loginBox" class="card" hidden>
+    <h2>Đăng nhập Social360</h2>
+    <p class="hint">Dùng tài khoản Social360. Mật khẩu không được lưu.</p>
+    <form id="loginForm">
+      <label>Tài khoản <input id="login" type="text" autocomplete="username" required></label>
+      <label>Mật khẩu <input id="password" type="password" autocomplete="current-password" required></label>
+      <button id="loginButton" type="submit" class="primary">Đăng nhập</button>
+    </form>
+  </section>
+
+  <section id="mainBox" hidden>
+    <div class="account">
+      <span id="who"></span>
+      <button id="logoutButton" type="button" class="link">Đăng xuất</button>
+    </div>
+
+    <section class="card">
+      <h2>1. Chọn ô của ma trận</h2>
+      <label>Quốc gia <select id="country"></select></label>
+      <label>Industry Group <select id="sector"><option value="">Tất cả</option></select></label>
+      <label>Ngành nghề <select id="industry"></select></label>
+      <label class="toggle">
+        <input id="active" type="checkbox">
+        <span>Bật đánh dấu group trên Facebook / LinkedIn</span>
+      </label>
+      <p id="counts" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>2. Đi tìm group</h2>
+      <label>Từ khóa <input id="keyword" type="text" placeholder="VD: food manufacturer"></label>
+      <div id="chips" class="chips"></div>
+      <div class="suggestHead">
+        <span id="suggestNote" role="status">Gợi ý Gemini theo nhóm ngành và ngành nghề</span>
+        <button id="suggestMore" class="link" type="button">Gợi ý AI</button>
+      </div>
+      <div id="aiChips" class="chips" aria-label="Từ khóa do Gemini gợi ý"></div>
+      <div class="row">
+        <label>Chế độ tìm<select id="searchMode">
+          <option value="fast">Nhanh</option>
+          <option value="balanced" selected>Cân bằng</option>
+          <option value="deep">Chuyên sâu</option>
+        </select></label>
+        <label>Tổng số nhóm tối đa<select id="limit"><option>5</option><option>10</option><option>15</option><option>30</option><option>50</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="useCache" checked> Dùng cache và xét nhóm từ Blacklist trước khi tìm</label>
+      <p class="hint" id="modeHint"></p>
+      <label>Mô hình kiểm chứng<input type="text" id="aiModel" value="gemini-3.6-flash" maxlength="87" spellcheck="false"></label>
+      <p class="hint">Facebook tìm trong tab nền. Khi chọn tất cả quốc gia, extension có thể mở thêm trang Giới thiệu để tìm địa danh. Với Việt Nam, tìm bằng từ khóa tiếng Việt, không bắt buộc tên nước. Google nhận ngành, quốc gia, từ khóa, tên nhóm, địa danh, số thành viên và loại nhóm. Mỗi lô tối đa 20 nhóm. Gemini có thể tính phí, thử lại tối đa một lần.</p>
+      <button class="primary" id="aiSearch" disabled>Tìm Facebook Group với Gemini</button>
+      <button class="link" id="recheck" hidden></button>
+      <button class="primary" id="stop" hidden>Dừng tìm</button>
+      <p id="notice" role="status"></p>
+      <div id="metrics" hidden>
+        <strong id="elapsed"></strong>
+        <p id="metricsLine" class="hint"></p>
+        <p id="phaseTimes" class="hint"></p>
+      </div>
+      <details id="livePreview" hidden open>
+        <summary id="liveCount"></summary>
+        <div id="liveRows"></div>
+      </details>
+      <button class="link" id="reviewBatch" hidden></button><p id="countdown" class="hint"></p>
+      <section id="filterBox" hidden aria-labelledby="countrySummaryTitle">
+        <h2 id="countrySummaryTitle">Nhóm tìm được theo quốc gia</h2>
+        <div id="resultCountry" role="group" aria-label="Lọc nhóm theo quốc gia"></div>
+      </section>
+      <details id="unassigned" hidden>
+        <summary id="unassignedLabel"></summary>
+        <p class="hint">Chọn nước ở từng nhóm hoặc tích nhiều nhóm để gán cùng một nước. Chỉ ghi vào Odoo khi bấm lưu.</p>
+        <label class="check"><input type="checkbox" id="checkPending"> Chọn tất cả nhóm chưa xếp</label>
+        <select id="commonCountry" aria-label="Quốc gia cho các nhóm đã tích"></select>
+        <div id="unassignedRows"></div>
+        <div class="assignFooter">
+          <button type="button" class="primary" id="assignCountries">Phân quốc gia</button>
+          <p id="assignStatus" class="hint" role="status"></p>
+        </div>
+      </details>
+      <section id="bulkBox" hidden>
+        <p class="hint" id="bulkHint"></p>
+        <button type="button" class="primary" id="saveAll">Xác nhận và lưu tất cả vào Odoo</button>
+        <p id="bulkStatus" role="status"></p>
+      </section>
+      <div id="results"></div>
+      <div id="sources"></div>
+      <details><summary>Tìm thủ công</summary>
+      <label class="check"><input id="withCountry" type="checkbox" checked> Kèm tên Country vào từ khóa</label>
+      <div class="row">
+        <button id="searchFacebook" type="button" class="fb">Chép link Facebook</button>
+        <button id="searchLinkedin" type="button" class="li">Chép link LinkedIn</button>
+      </div>
+      </details>
+    </section>
+  </section>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <script src="../shared/group_url.js"></script>
+  <script src="popup.js"></script>
+  <script src="../shared/blacklist.js"></script>
+  <script src="ai.js"></script>
+</body>
+</html>
