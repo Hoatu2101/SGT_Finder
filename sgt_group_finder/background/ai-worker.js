@@ -16,9 +16,13 @@ async function gemini(key, prompt, signal, model) {
 const LITE = "gemini-3.1-flash-lite";
 let aiController;
 async function runSearch(input, entries = []) {
-  const { uid, countryId, industryId, country, countryCode, countryName, otherCountries, keywordContext, suggested = [], mode = "balanced", useCache = true, recheck = false, industry, keyword, industries, model = DEFAULT_MODEL } = input;
+  const { uid, countryId, industryId, country, countryCode, countryName, otherCountries, keywordContext, suggested = [], mode = "balanced", recheck = false, industry, keyword, industries, model = DEFAULT_MODEL } = input;
   let { limit } = input;
   if (aiController) throw new Error("Đang có lượt tìm kiếm.");
+  const protection = await protectionState();
+  checkAccount(protection);
+  const savedOnly = protection.used >= protection.limit || input.savedOnly === true;
+  const useCache = savedOnly || input.useCache !== false;
   if (!/^gemini-[a-z0-9.-]{1,80}$/.test(model)) throw new Error("Tên mô hình cần bắt đầu bằng gemini-.");
   const market = countryId === 0 ? {label:country} : targetMarket(countryCode, countryName || country, otherCountries);
   const { geminiKey, aiJob: previous } = await chrome.storage.session.get(["geminiKey", "aiJob"]);
@@ -50,7 +54,7 @@ async function runSearch(input, entries = []) {
   const items = new Map();
   const signature = JSON.stringify([uid, countryId, industryId, keyword, limit, recheck, mode, useCache]);
   const resume = previous?.resume === signature && previous.unverified?.length;
-  const job = { uid, countryId, country, industry, model, batch, mode, useCache };
+  const job = { uid, countryId, country, industry, model, batch, mode, useCache, savedOnly, cachePreference:input.useCache !== false };
   const tools = await searchTools(job, mode, useCache && !recheck, industryId, keyword, industries).catch(() =>
     searchTools(job, mode, false, industryId, keyword, industries));
   // Replay completed work after a pause, even if Chrome restarted the service worker.
@@ -64,7 +68,7 @@ async function runSearch(input, entries = []) {
   }
   const collect = tools.collect;
   async function pageStep(key, action, fallback) {
-    if (job.stats.limitReached && !completed.has(key)) return fallback;
+    if ((savedOnly || job.stats.limitReached) && !completed.has(key)) return fallback;
     try {
       return await reuseStep(key, action);
     } catch (error) {
@@ -229,7 +233,7 @@ async function runSearch(input, entries = []) {
     if (previous?.paused) await chrome.storage.session.remove("pausedSearch");
     if (countryId === 0) {
       return await searchWorld({ countries:otherCountries, industry, industryId, industries, keyword, limit, model,
-        job, request, progress, signal, items, finish, tools, kept, keywordContext, suggested, setStage, previous: resume ? previous : null });
+        job, request, progress, signal, items, finish, tools, kept, keywordContext, suggested, setStage, hasReplay:entries.length > 0, previous: resume ? previous : null });
     }
     const topic = keyword || industry || "";
     let reused = [];
@@ -267,6 +271,9 @@ async function runSearch(input, entries = []) {
       for (const item of previous.unverified) if ((!blocked.has(item.url) || retryLinks.has(item.url)) && !market.conflicts(item.name)) items.set(item.url, item);
     } else if (recheck) {
       for (const {url, name} of reviews) items.set(url, {url, name});
+    } else if (savedOnly && !entries.length) {
+      for (const row of reusedRows) items.set(row.url,row);
+      return await finish("Đang nghỉ mở trang Facebook. Tìm được " + reused.length + "/" + limit + " nhóm từ dữ liệu có sẵn.", reused);
     } else {
       await progress("1/4 · Flash Lite đang tạo từ khóa…");
       const instruction = vietnam

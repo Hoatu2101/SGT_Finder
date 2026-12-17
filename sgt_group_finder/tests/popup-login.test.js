@@ -38,7 +38,7 @@ async function openPopup({ legacy = false, signedIn = true, offline = false, fai
       }
     }
   };
-  const worker = vm.createContext({chrome, AbortController, URL, structuredClone, fetch:async (url, options) => {
+  const worker = vm.createContext({chrome, navigator:{locks:{request:(_,fn)=>fn()}}, AbortController, URL, structuredClone, fetch:async (url, options) => {
     if (offline) throw new Error("offline");
     const {params} = JSON.parse(options.body);
     if (failCatalog && params.model === "sgt.fe.industry") {
@@ -124,6 +124,21 @@ test("stop at 4/4 works before a late Gemini response and leaves the next job al
   release([]);
   await task;
   assert.deepEqual(store.aiJob,latest);
+});
+
+test("cooldown changes the search action and preserves the cache preference", async () => {
+  const {nodes,popup} = await openPopup();
+  nodes.useCache.checked = false;
+  popup.setTimeout = () => 0;
+  vm.runInContext("showProtection({used:30,limit:30,restUntil:Date.now()+600000})",popup);
+  assert.match(nodes.pageCount.textContent,/10:00/);
+  assert.match(nodes.aiSearch.textContent,/dữ liệu có sẵn/);
+  assert.equal(nodes.aiSearch.disabled,false);
+  assert.equal(nodes.cacheChoice.hidden,true);
+  vm.runInContext("showProtection({used:0,limit:30})",popup);
+  assert.equal(nodes.cacheChoice.hidden,false);
+  assert.equal(nodes.useCache.checked,false);
+  assert.match(nodes.aiSearch.textContent,/Facebook/);
 });
 
 test("valid session opens the main screen with protection ready", async () => {

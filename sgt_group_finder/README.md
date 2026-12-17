@@ -1,120 +1,154 @@
-# SGT Frontier Group Finder 1.1.0
+# SGT Frontier Group Finder
 
-Extension Chrome (Manifest V3) đi tìm group **Facebook** và **LinkedIn**, thêm vào ô của ma trận
-**Frontier Expansion** trên Social360 (GB Submit → Frontier Expansion). Theo luồng "Find new groups" của
-extension GB Submit, nhưng chỉ lấy group bỏ vào ma trận, không đụng Group Key.
+**Phiên bản 1.6.3** · Tiện ích Chrome của Saigon Trade
 
-Cần addon `s360_gb_submit` **19.0.6.104.2** trở lên (chống trùng link theo từng ô).
+Tìm nhóm Facebook và LinkedIn, kiểm tra nhóm đã có và lưu vào **Social360 → GB Submit → Frontier Expansion**. Mỗi nhóm được xếp theo quốc gia, ngành nghề và mạng xã hội. Ba thông tin này xác định một **ô** trong bảng Frontier Expansion.
 
-## Cài
-1. Chrome → `chrome://extensions` → bật Developer mode → **Load unpacked** → chọn thư mục này.
-2. Bấm icon extension → đăng nhập Social360 (nếu trình duyệt đã đăng nhập social360.sge.vn thì vào thẳng).
-   Mật khẩu không lưu trong extension.
+| Bạn muốn làm gì? | Cách thực hiện | Cần khóa Gemini? |
+|---|---|---|
+| Tìm và phân loại nhiều nhóm Facebook | [Tìm tự động](#tu-dong) | Có |
+| Tự xem kết quả Facebook hoặc LinkedIn rồi thêm từng nhóm | [Tìm thủ công](#thu-cong) | Không |
+| Xử lý nhóm chưa rõ quốc gia hoặc lưu nhiều nhóm | [Kiểm tra và lưu](#luu) | Không cần gọi thêm Gemini khi bấm lưu |
+| Khắc phục lỗi đăng nhập hoặc tìm kiếm bị treo | [Xử lý sự cố](#su-co) | Không |
 
-## Dùng
-1. **Chọn ô:** Country, (lọc theo Industry Group), Ngành nghề → bật "Bật đánh dấu group trên Facebook / LinkedIn".
-   Popup hiện số nhóm Facebook / LinkedIn đang có trong ô.
-2. **Đi tìm:** chọn từ khóa (gợi ý lấy từ Keywords của ngành), tick "Kèm tên Country" nếu cần, mở **Tìm thủ công** và chép link Facebook hoặc LinkedIn để dùng khi cần.
-3. **Trên trang kết quả tìm group** (Facebook `/search/groups`, LinkedIn `/search/results/groups`) hoặc **trang group**:
-   - Group đã có trong ô: nhãn đỏ **"Đã có trong ô · …"**, khung kết quả viền đỏ.
-   - Group chưa có: nút **"+ Thêm vào ô · …"**. Bấm là tạo nhóm trong Kho nhóm với Country / Ngành nghề / Social
-     Media của ô, tên nhóm, số thành viên và Công khai / Riêng tư (nếu đọc được trên trang),
-     Nguồn crawl = "Extension FE · …".
+## Cài đặt và cập nhật
 
-## LinkedIn (1.1.0)
-- Trang group LinkedIn (cả các tab About / Members…): khung **nút cố định ở góc dưới phải** (trên thanh Messaging)
-  ghi tên group và nút "+ Thêm vào ô" / nhãn "Đã có trong ô", không phụ thuộc vị trí tiêu đề.
-- Nút thêm group hiện trên: kết quả tìm Groups, kết quả tìm "All" (mục Groups), trang danh sách Groups của mình.
-- Tên group lấy phần chữ hiển thị (bỏ chữ ẩn "View group page"…).
+Bạn cần Chrome 116 trở lên, tài khoản Social360 có quyền truy cập Frontier Expansion và tài khoản mạng xã hội cần tìm. Máy chủ Social360 cần có mô-đun `s360_gb_submit` từ bản `19.0.6.104.2` để kiểm soát liên kết trùng theo từng ô.
 
-## 1.1.1
-- LinkedIn giao diện tìm kiếm mới (cả thẻ kết quả là một link lớn chứa tên, riêng tư/công khai, số thành viên,
-  mô tả, nút "Tham gia"): nhận thẻ này, nút "+ Thêm vào ô" / "Đã có trong ô" nằm ở dòng ngay dưới thẻ
-  (không lồng trong link nên bấm không mở trang group). Tên lấy dòng đầu, số thành viên và quyền riêng tư lấy các
-  dòng kế, không đọc phần mô tả.
-- Trang tìm group / trang group khi extension đang tắt hoặc chưa đăng nhập: hiện hộp nhắc nhỏ ở góc dưới phải
-  (bấm × để ẩn).
+1. Mở `chrome://extensions/` trong Chrome và bật **Chế độ dành cho nhà phát triển**.
+2. Chọn **Tải tiện ích đã giải nén** (Load unpacked). Chọn thư mục `sgt_group_finder` chứa [manifest.json](manifest.json).
+3. Mở tiện ích **SGT Frontier Group Finder**. Nếu Chrome đã đăng nhập [Social360](https://social360.sge.vn/) bằng đúng hồ sơ, tiện ích sẽ dùng phiên đó. Nếu được hỏi, hãy nhập tài khoản và mật khẩu Social360.
+4. Kiểm tra xem tên tài khoản, danh sách quốc gia và ngành nghề đã xuất hiện chưa.
 
-## Chống trùng
-- Link chuẩn hoá giống Odoo: `https://facebook.com/groups/<tên hoặc id>`, `https://linkedin.com/groups/<id>`
-  (bỏ www / m., query, dấu / cuối, chữ thường).
-- **Trong cùng 1 ô** (Country × Ngành nghề × Social Media) không thêm lại được: extension kiểm tra trước khi thêm,
-  Odoo cũng chặn bằng ràng buộc. Cùng group thêm vào **ô khác** vẫn được, nút báo thêm "cũng có ở ô …".
-- Giới hạn: Facebook cho 1 group 2 dạng link (tên và ID số). Hai dạng này extension coi là 2 link khác nhau.
+**Khi cập nhật mã nguồn**, hãy lưu các kết quả cần giữ trước khi tải lại. Nếu tiện ích hiện nút **Tải lại tiện ích**, dùng nút này để sao lưu tạm các nhóm chưa xếp quốc gia. Nếu không có nút, mở `chrome://extensions/` và bấm biểu tượng tải lại trên thẻ tiện ích. Tải lại các trang Facebook hoặc LinkedIn đang mở và nhập lại khóa Gemini nếu dùng tìm tự động.
 
-## Cấu trúc thư mục
+<a id="tu-dong"></a>
+## Tìm tự động trên Facebook
 
-Chọn thư mục gốc chứa manifest.json khi tải tiện ích vào Chrome.
+1. Đăng nhập Facebook trong cùng hồ sơ Chrome với tiện ích.
+2. Mở **Kết nối Gemini**, dán khóa API của bạn từ Google AI Studio, bấm **Lưu khóa** rồi **Đóng**.
+3. Chọn **Quốc gia**. Dùng **Nhóm ngành** để thu hẹp danh sách, sau đó chọn **Ngành nghề**.
+4. Nhập từ khóa hoặc chọn một gợi ý. Bấm **Gợi ý AI** để nhận từ khóa phù hợp với thị trường. Khi đổi nhóm ngành, hãy kiểm tra lại từ khóa trước khi tìm.
+5. Chọn **Chế độ tìm** và **Số nhóm tối đa**. Lần đầu, bạn có thể thử **Cân bằng** với **5 nhóm**.
+6. Bấm **Tìm tự động trên Facebook với Gemini**. Xem tiến độ trong cửa sổ tiện ích. Bạn có thể mở lại cửa sổ để xem trạng thái trong phiên Chrome.
+7. [Kiểm tra kết quả và lưu vào Social360](#luu). Danh sách xem trước trong lúc tìm chưa được ghi vào hệ thống.
 
-- background/ — Service worker, kết nối Odoo, tìm nhóm, phân loại quốc gia và quản lý hạn mức Gemini.
-- popup/ — Giao diện tiện ích, nhập key, chọn ngành và hiển thị kết quả.
-- content/ — Mã và kiểu hiển thị trên Facebook và LinkedIn.
-- shared/ — Chuẩn hóa liên kết nhóm và xử lý blacklist dùng chung.
-- icon/ — Biểu tượng tiện ích.
+**Ví dụ tìm ở Thái Lan.** Chọn Thái Lan, chọn ngành linh kiện điện tử rồi bấm **Gợi ý AI**. Bạn có thể chọn một cụm tiếng Thái như `อะไหล่อิเล็กทรอนิกส์`. Tiện ích dùng từ khóa bản địa và địa danh để tìm, giữ nguyên IP và cài đặt Facebook. Ngôn ngữ của tên nhóm chưa đủ để xác nhận quốc gia.
 
-## Tìm Facebook Group bằng Gemini
+Với Việt Nam, tiện ích ưu tiên cụm từ tiếng Việt và bỏ tên nước khỏi truy vấn. Với **Tất cả quốc gia**, tiện ích dùng tiếng Anh và ngôn ngữ của tên ngành. Số nhóm tối đa áp dụng cho toàn bộ lượt tìm. Kết quả phụ thuộc vào những nhóm Facebook hiển thị cho tài khoản của bạn.
 
-1. Tải lại extension ở chrome://extensions và chấp nhận quyền truy cập generativelanguage.googleapis.com nếu Chrome hỏi.
-2. Mở popup, đăng nhập Social360. Chọn **Gemini API key**, dán key của bạn và lưu. Key nằm trong chrome.storage.session, được xóa khi đăng xuất từ popup, tải lại extension hoặc kết thúc phiên Chrome.
-3. Chọn quốc gia, ngành và số nhóm tối đa ngay trong popup. Mở lại popup để xem tiến trình và kết quả trong phiên Chrome. Đăng nhập Facebook trong cùng hồ sơ Chrome. Extension mở tối đa hai tab tìm kiếm nền lần lượt và đọc thẻ nhóm đang hiển thị. Gemini 3.1 Flash Lite tạo từ khóa và phân loại, mô hình kiểm chứng mặc định là Gemini 3.6 Flash. Google nhận ngữ cảnh tìm kiếm, tên, số thành viên và loại nhóm. Mỗi lượt có tối đa một yêu cầu tạo từ khóa và hai yêu cầu văn bản cho mỗi lô 20 nhóm, cộng tối đa một lần thử lại. Có thể tính phí. Dừng không hủy phí đã phát sinh.
-4. Xem link và kiểm tra ngành đề xuất. Nếu đổi ngành, nhóm vẫn được lưu theo quốc gia của lượt tìm. Bấm **Lưu vào Social360** cho từng nhóm. Dữ liệu công khai có thể thiếu hoặc sai, đặc biệt với nhóm riêng tư. Extension không tự đăng nhập Facebook để xác minh.
-5. Bấm **Chặn** hoặc dán link vào **Blacklist**. Chọn **Gỡ** để cho phép lại. Danh sách dùng chung cho các tài khoản trên cùng hồ sơ Chrome, chỉ áp dụng cho tìm kiếm AI. Không đồng bộ lên Odoo. Toàn bộ danh sách được lọc cục bộ trước bước kiểm chứng và khi lưu. Link tên và ID của cùng một nhóm vẫn có thể khác nhau.
+### Chọn phạm vi tìm
 
-
-## Bảo vệ tài khoản Facebook
-
-Tiện ích giới hạn số trang Facebook tự mở trong một phiên Chrome. Mặc định là 30 trang, gồm cả tìm kiếm và Giới thiệu. Bạn có thể chọn 10, 30, 50 hoặc 100 trang trong **Tùy chọn nâng cao**. Mỗi lần chuẩn bị mở trang sẽ dùng một lượt, kể cả khi trang không tải được. Đổi quốc gia hoặc đăng xuất Social360 không đặt lại bộ đếm. Khi hết lượt, tiện ích chỉ xử lý dữ liệu đã đọc. Đây là giới hạn do tiện ích đặt ra, không bảo đảm tài khoản sẽ không bị hạn chế.
-
-Khi nhận ra yêu cầu đăng nhập, xác minh hoặc cảnh báo hạn chế trên thẻ do tiện ích mở, tiện ích dừng tìm. Hãy kiểm tra trực tiếp trên Facebook. Chỉ bấm **Tôi đã kiểm tra Facebook** khi đã xử lý xong. Nút này chỉ gỡ cảnh báo trong tiện ích. Tiện ích không tự đăng nhập, xác minh hoặc tham gia nhóm. Việc nhận diện dựa vào địa chỉ trang và một số thông báo tiếng Việt, tiếng Anh nên có thể bỏ sót.
-
-Bấm **Tạm dừng** để lưu các bước hoàn tất trong bộ nhớ phiên. **Tiếp tục** sử dụng lại dữ liệu của lượt cũ, kể cả khi bạn đã đổi lựa chọn trong cửa sổ tiện ích. Các bước đang dở có thể chạy lại và phát sinh phí Gemini. **Dừng tìm**, đăng xuất Social360 hoặc kết thúc phiên Chrome sẽ xóa dữ liệu tạm dừng.
-
-Khi bật dùng kết quả đã lưu, tối đa 12 trang kết quả gần đây được giữ trong bộ nhớ phiên để tái sử dụng trong 10 phút với cùng tài khoản, từ khóa và số lượng yêu cầu không lớn hơn lần trước. Nếu cần xem dữ liệu mới, hãy tắt tùy chọn này.
-
-## Lọc quốc gia khi tìm bằng Gemini
-
-**Từ khóa đã dùng thành công**. Mỗi nhóm mới lưu thành công từ kết quả tìm kiếm có thông tin truy vấn sẽ cộng một lượt cho cụm từ tìm ra nhóm đó. Nhóm trùng không được tính. Tiện ích giữ tối đa 300 cụm từ gần đây cho mỗi tài khoản trong hồ sơ Chrome. Khi chọn một nước và ngành, bạn có thể bấm một trong bốn cụm từ có nhiều lượt lưu nhất để tìm lại. Nếu các cụm từ này xuất hiện trong danh sách truy vấn mới, tiện ích ưu tiên chúng. Vào **Tùy chọn nâng cao** để xóa lịch sử. Dữ liệu này không đồng bộ giữa các máy.
-
-Với Việt Nam, extension tìm theo cụm từ tiếng Việt không kèm tên nước. Địa danh trong tên hoặc trên thẻ nhóm giúp xác nhận thị trường. Nhóm khớp ngành nhưng thiếu địa danh có thể hiện ở trạng thái Chờ xác nhận, cần xác nhận trước khi lưu. Nút Xét lại nhóm thiếu địa danh dùng tên nhóm đã lưu của ô hiện tại. Với thị trường nước ngoài, Gemini được yêu cầu tạo cụm từ bằng tiếng địa phương theo ngành, cách gọi của người mua bán và địa danh. Địa danh có thể nằm trong tên hoặc trên thẻ nhóm. Riêng ngôn ngữ không đủ để xác nhận quốc gia. Nhóm có địa danh nước khác hoặc được AI xác nhận sai thị trường tự vào Blacklist theo quốc gia đang tìm, áp dụng cho mọi ngành. Mở Blacklist để xem lý do và gỡ từng mục. Nhóm chưa rõ địa điểm, sai ngành hoặc không đạt kiểm chứng nằm trong Blacklist với nhãn Cần kiểm tra, chỉ áp dụng cho ô đang tìm. Bấm liên kết dưới kết quả để xem đúng lượt vừa tìm, chép link hoặc gỡ từng mục. Chặn thủ công áp dụng toàn bộ quốc gia. Đổi quốc gia sẽ ẩn kết quả của nước cũ.
-
-
-## Lưu hàng loạt
-
-Kiểm tra ngành của từng nhóm rồi bấm **Xác nhận và lưu tất cả vào Odoo** một lần trong popup. Các nhóm đang chờ xác nhận quốc gia được bỏ qua khi lưu hàng loạt. Kiểm tra và xác nhận riêng từng nhóm. Nhóm bị chặn và nhóm đã có trong ô không được tạo lại. Nếu có lỗi, xem lý do dưới nhóm rồi dùng lại nút lưu để thử các mục còn lại.
-
-
-## Tất cả quốc gia
-
-Chọn Tất cả quốc gia và một ngành để tìm chung trên Facebook. Giới hạn số nhóm áp dụng cho cả lượt tìm. Các truy vấn dùng tiếng Anh và ngôn ngữ của tên ngành. Kết quả phụ thuộc các thẻ Facebook tải được, không bảo đảm bao phủ mọi nước.
-
-Extension so khớp tên nước và địa danh trên thẻ với các quốc gia Social360, rồi đối chiếu hai lượt phân loại của Gemini. Mỗi nhóm cần một quốc gia duy nhất và một ngành được xác nhận. Mục Chưa xếp ô giữ các nhóm thiếu thông tin hoặc có kết quả mâu thuẫn để xem lại, không ghi vào Odoo. Blacklist thủ công, chặn theo nước và kiểm tra trùng theo ô vẫn áp dụng.
-
-Bảng Nhóm tìm được theo quốc gia hiển thị số nhóm mới đã xác định của từng nước trong lượt tìm, sắp xếp từ nhiều đến ít. Bấm vào từng dòng để lọc. Nhóm chưa xếp ô được đếm riêng. Nút lưu hàng loạt chỉ lưu các nhóm đang hiển thị, bỏ qua nhóm đã lưu. Chọn lại Tất cả quốc gia để lưu các nhóm còn lại. Đánh dấu thủ công trên trang mạng xã hội yêu cầu chọn một quốc gia cụ thể.
-
-
-## Phân quốc gia cho nhóm chưa xếp ô
-
-Khi tìm Tất cả quốc gia, nếu thẻ nhóm chưa đủ địa danh và chưa đủ số nhóm, extension thử đọc mục Giới thiệu trong tab nền. Tối đa số nhóm đã chọn được kiểm tra thêm. Chỉ địa danh nhận diện được chuyển sang bước AI, không gửi toàn bộ giới thiệu. Trường hợp chưa rõ hoặc hai bước AI không đồng ý vẫn cần người dùng kiểm tra.
-
-Chọn nước riêng ở từng dòng hoặc tích nhiều nhóm rồi chọn nước chung. Bấm **Phân quốc gia** để cập nhật thống kê trong phiên. Nhóm được gán thủ công dùng ngành đã tìm làm mặc định. Kiểm tra ngành trước khi bấm **Xác nhận và lưu tất cả vào Odoo**. Khi nâng cấp bằng nút Tải lại tiện ích trong popup, tên và link nhóm chưa xếp được lưu tạm để khôi phục cho đúng tài khoản và ngành.
-
-
-## Tốc độ tìm kiếm (1.5.0)
-
-| Chế độ | Số truy vấn tối đa | Số tab Giới thiệu cùng lúc | Số trang Giới thiệu tối đa |
+| Chế độ | Số truy vấn tối đa | Số trang Giới thiệu tối đa | Số trang Giới thiệu đọc cùng lúc |
 |---|---:|---:|---:|
-| Nhanh | 2 | 2 | 4 |
-| Cân bằng | 4 | 3 | 30 |
-| Chuyên sâu | 6 | 3 | 50 |
+| Nhanh | 2 | 4 | 2 |
+| Cân bằng | 4 | 30 | 3 |
+| Chuyên sâu | 6 | 50 | 3 |
 
-Mỗi lượt chạy tối đa hai truy vấn Facebook cùng lúc. Tìm theo tất cả quốc gia mới đọc thêm mục Giới thiệu, trong giới hạn số nhóm đã chọn. Các ô đã có trong Odoo và Blacklist được kiểm tra trước khi đọc thêm. Với nhóm chưa xác định được quốc gia, URL từng xuất hiện ở nước khác vẫn có thể được kiểm tra để tránh bỏ sót. Danh sách xem trước cập nhật theo từng đợt và chưa dùng để ghi Odoo.
-
-Cache cục bộ lưu tối đa 750 mục theo tài khoản Social360. Từ khóa dùng lại trong 7 ngày. Địa danh từ Giới thiệu và phân loại đã được xác minh dùng lại trong 24 giờ khi thông tin nhận dạng còn khớp. Không lưu API key hoặc nội dung đầy đủ của mục Giới thiệu trong cache. Bỏ chọn Dùng lại từ khóa và nhóm đã xác minh để tìm mới. Nếu cần kiểm tra số đo, xem tổng thời gian và bốn giai đoạn trong popup.
+Khi tìm tất cả quốc gia mà chưa đủ nhóm, tiện ích có thể đọc thêm trang Giới thiệu để xác định địa danh. Số trang đọc thêm còn phụ thuộc vào số nhóm đã chọn và số lượt còn lại trong chu kỳ. Xem các giá trị trong [cấu hình tìm kiếm](background/search-tools.js).
 
 ### Ưu tiên dữ liệu có sẵn
 
-Trong **Tùy chọn nâng cao**, bật **Ưu tiên dữ liệu có sẵn** để đối chiếu nhóm đã xác minh còn hạn trong 24 giờ với các mục bị loại tự động. Tiện ích kiểm tra trùng trên Social360 trước khi gửi ứng viên cho Gemini. Khi tài khoản, quốc gia, ngành, từ khóa, mô hình và dữ liệu nhận dạng khớp, tiện ích có thể dùng lại kết quả xác minh.
+Trong **Tùy chọn nâng cao**, tùy chọn này được bật mặc định. Tiện ích thực hiện lần lượt các bước sau.
 
-Trong bước đối chiếu, tiện ích không mở Facebook để tra cứu nhóm thiếu địa danh. Nhóm đó vẫn được giữ để xem xét sau. Nếu chỉ thiếu một phần, tiện ích tìm bù lần lượt và giảm số lượng yêu cầu theo số nhóm có địa danh đã tìm thấy. Số nhóm cuối cùng có thể thấp hơn mục tiêu sau khi lọc trùng và kiểm chứng.
+1. Tìm nhóm đã xác minh còn hạn và xét lại những nhóm từng bị loại tự động ở lượt khác. Bỏ qua nhóm chặn thủ công và nhóm bị chặn ở quốc gia đích.
+2. Đối chiếu với Social360 để loại nhóm đã có trong cùng ô. Bước này không mở trang Facebook để tra cứu nhóm thiếu địa danh.
+3. Dùng lại kết quả xác minh phù hợp. Với ứng viên cần kiểm tra lại, Gemini đối chiếu ngành, từ khóa và quốc gia.
+4. Khi đã đủ nhóm, trả kết quả ngay. Nếu còn thiếu, tìm bổ sung trên Facebook.
 
-Khi bật cache, tiện ích xét trước nhóm bị loại ở lượt tìm khác dựa trên ngành và địa danh. Nhóm chặn thủ công, bị chặn ở ô đích hoặc đã có trên Odoo trong cùng ô sẽ bị bỏ qua. Gemini kiểm tra ngành, từ khóa và thị trường khi chưa có kết quả xác minh còn hạn. Chỉ tìm thêm trên Facebook khi thiếu nhóm. Kết quả vẫn cần người dùng xác nhận để lưu Odoo. Có thể tìm một quốc gia hoặc tất cả. Mục cần kiểm tra chỉ được gỡ khỏi ô đích khi đã xác minh đạt. Các ứng viên chưa có cache được kiểm tra theo lô 20 đến khi đủ nhóm hoặc hết ứng viên.
+Ví dụ, bạn yêu cầu 30 nhóm và có sẵn 25 nhóm đạt yêu cầu. Tiện ích sẽ tìm thêm 5 nhóm. Sau khi lọc trùng và kiểm chứng, tổng số có thể thấp hơn 30. Tắt tùy chọn này nếu muốn tìm mới. Danh sách chặn vẫn được áp dụng.
+
+<a id="luu"></a>
+## Kiểm tra và lưu kết quả
+
+| Tình huống | Thao tác |
+|---|---|
+| Nhóm đã xác định được quốc gia | Kiểm tra ngành rồi bấm **Lưu vào Social360**. Nếu đổi ngành, hãy xác nhận lại khi được hỏi. |
+| Nhóm chờ xác nhận quốc gia | Kiểm tra nhóm trên Facebook rồi bấm **Xác nhận quốc gia** và xác nhận lưu từng nhóm. Lưu hàng loạt bỏ qua các nhóm này. |
+| Nhóm chưa xếp khi tìm tất cả quốc gia | Chọn nước ở từng dòng hoặc tích nhiều nhóm và chọn nước chung. Bấm **Phân quốc gia**, kiểm tra lại ngành rồi bấm lưu. |
+| Chỉ muốn lưu nhóm của một nước | Chọn nước trong **Nhóm tìm được theo quốc gia**, kiểm tra các dòng đang hiển thị rồi bấm **Xác nhận và lưu nhóm đang lọc**. |
+| Muốn lưu tất cả nhóm đủ điều kiện | Kiểm tra ngành từng dòng rồi bấm **Xác nhận và lưu tất cả vào Odoo**. Xem số nhóm đã lưu, bị trùng và gặp lỗi. |
+
+**Phân quốc gia** cập nhật kết quả trong phiên. Chỉ thao tác lưu mới tạo bản ghi trong Social360. Nếu có dòng lỗi, kiểm tra lý do bên dưới dòng đó rồi thử lưu lại các mục còn lại.
+
+### Nhóm bị chặn
+
+Mở **Nhóm bị chặn** để xem lý do, chặn bằng đường dẫn hoặc bấm **Gỡ** để xét lại. Danh sách này áp dụng cho tìm tự động và được dùng chung giữa các tài khoản trên cùng hồ sơ Chrome.
+
+- **Chặn thủ công** áp dụng cho mọi quốc gia và ngành.
+- **Sai quốc gia** loại nhóm khỏi mọi ngành tại nước đang tìm. Nhóm vẫn có thể phù hợp với nước khác.
+- **Cần kiểm tra** áp dụng cho cặp quốc gia và ngành đang xét. Tiện ích có thể xét lại khi có đủ bằng chứng.
+
+<a id="thu-cong"></a>
+## Tìm thủ công trên Facebook và LinkedIn
+
+1. Chọn **một quốc gia cụ thể** và ngành nghề. Bật **Hiện nút thêm nhóm trên Facebook và LinkedIn**.
+2. Nhập từ khóa. Mở **Tìm thủ công qua Facebook hoặc LinkedIn** và chọn có kèm tên quốc gia hay không.
+3. Bấm **Sao chép link Facebook** hoặc **Sao chép link LinkedIn**. Dán đường dẫn vào thanh địa chỉ Chrome và nhấn Enter.
+4. Trên kết quả hoặc trang nhóm, kiểm tra quốc gia và ngành ghi trên nút. Bấm **+ Thêm nhóm** để lưu ngay. Nhãn **Đã lưu** cho biết nhóm đã có trong ô đang chọn.
+
+Trên LinkedIn, nút có thể nằm ở góc dưới bên phải trang nhóm, phía trên khung nhắn tin. Nếu trang đã mở trước khi cài hoặc cập nhật tiện ích, hãy tải lại trang.
+
+**Quy tắc chống trùng.** Tiện ích chuẩn hóa đường dẫn, bỏ phần theo dõi và dấu gạch chéo cuối. Một liên kết chỉ được lưu một lần trong cùng ô nhưng có thể thuộc nhiều ô. Facebook có thể cấp cả đường dẫn theo tên và theo ID cho cùng một nhóm. Hai đường dẫn này vẫn có thể bị xem là hai nhóm khác nhau.
+
+## Bảo vệ tài khoản và điều khiển lượt tìm
+
+Sau **30 lượt mở trang Facebook tự động**, tiện ích nghỉ **10 phút** tính từ lượt thứ 30. Mỗi trang tìm kiếm hoặc Giới thiệu tính một lượt, kể cả khi tải thất bại. Số lượt và thời điểm hết nghỉ được lưu theo hồ sơ Chrome. Đóng trình duyệt, đổi quốc gia hoặc đăng xuất Social360 không đặt lại bộ đếm.
+
+Khi hết lượt, bấm **Tìm trong dữ liệu có sẵn**. Tiện ích vẫn đối chiếu với Social360 và dùng Gemini để kiểm tra nhóm nếu cần. Bạn vẫn cần khóa Gemini và có thể phát sinh phí. Tiện ích không mở thêm trang Facebook. Khi hết 10 phút, bạn có lại 30 lượt. Bấm tìm để bắt đầu lượt mới. Tiện ích không tự chạy lại. Nếu Facebook yêu cầu xác minh, cảnh báo vẫn được giữ cho đến khi bạn kiểm tra tài khoản.
+
+| Nút | Tác dụng |
+|---|---|
+| **Tạm dừng** | Giữ các bước đã hoàn tất trong bộ nhớ phiên Chrome. |
+| **Tiếp tục** | Dùng lại lựa chọn và dữ liệu của lượt đã tạm dừng. Bước đang dở có thể chạy lại và phát sinh phí. |
+| **Dừng tìm** | Hủy lượt hiện tại, dừng đồng hồ và cho phép tìm mới. Kết quả đã ghi vào Social360 vẫn được giữ. |
+
+Khi nhận ra cảnh báo đăng nhập, xác minh hoặc hạn chế truy cập, tiện ích dừng tìm. Hãy mở Facebook và làm theo hướng dẫn trên tài khoản. Chỉ bấm **Tôi đã kiểm tra Facebook** sau khi vấn đề đã được giải quyết. Nút này chỉ gỡ cảnh báo của tiện ích.
+
+Giới hạn trên do tiện ích đặt ra. Việc phát hiện cảnh báo dựa vào địa chỉ trang và một số thông báo tiếng Việt, tiếng Anh nên có thể bỏ sót. Tiện ích không tự tham gia nhóm và không bảo đảm tài khoản sẽ tránh được mọi hạn chế.
+
+## Dữ liệu và chi phí
+
+| Nơi lưu hoặc nhận | Dữ liệu |
+|---|---|
+| Social360 | Thông tin đăng nhập khi xác thực. Khi lưu nhóm, hệ thống nhận tên, liên kết, quốc gia, ngành, mạng xã hội, nguồn và thông tin thành viên hoặc quyền riêng tư nếu có. Tiện ích không lưu mật khẩu. |
+| Google Gemini | Ngữ cảnh ngành, quốc gia, từ khóa, tên nhóm, địa danh, số thành viên và loại nhóm tùy bước xử lý. Tiện ích chỉ dùng địa danh nhận diện được từ trang Giới thiệu cho bước kiểm chứng. |
+| Bộ nhớ phiên Chrome | Khóa Gemini, tiến trình và dữ liệu tạm dừng. Khóa bị xóa khi đăng xuất từ tiện ích, tải lại tiện ích hoặc kết thúc phiên. Tối đa 12 trang kết quả gần đây được dùng lại trong 10 phút. |
+| Bộ nhớ cục bộ của hồ sơ Chrome | Lựa chọn tìm kiếm, danh sách chặn, lịch sử từ khóa và dữ liệu kiểm chứng. Từ khóa tạo sẵn có thể dùng lại trong 7 ngày, địa danh và kết quả kiểm chứng trong 24 giờ. |
+
+Tiện ích ghi nhớ tối đa 300 từ khóa từng giúp lưu nhóm mới cho mỗi tài khoản Social360 trên hồ sơ Chrome. Khi chọn quốc gia và ngành, bạn có thể dùng lại tối đa 4 gợi ý có nhiều lượt lưu nhất. **Tùy chọn nâng cao → Xóa lịch sử từ khóa của tôi** xóa thống kê cá nhân trên trình duyệt này và giữ nguyên nhóm đã lưu trên Social360.
+
+Gemini có thể tính phí cho việc gợi ý, phân loại và kiểm chứng. Tiện ích xử lý tối đa 20 nhóm mỗi lô. Dừng tìm không hoàn lại chi phí cho yêu cầu đã gửi. Không đưa khóa Gemini hoặc mật khẩu vào mã nguồn, ảnh chụp lỗi hay tệp chia sẻ.
+
+<a id="su-co"></a>
+## Xử lý sự cố
+
+| Dấu hiệu | Cách xử lý |
+|---|---|
+| Không kết nối được Social360 | Mở Social360 trong cùng hồ sơ Chrome để kiểm tra kết nối rồi bấm **Thử kết nối lại**. |
+| Đã đăng nhập nhưng chưa có danh mục | Bấm **Thử kết nối lại**. Nếu vẫn thiếu danh mục, nhờ quản trị viên kiểm tra quyền truy cập và cấu hình quốc gia, ngành, mạng xã hội. |
+| Tiện ích nền không phản hồi | Bấm **Tải lại tiện ích** hoặc tải lại từ `chrome://extensions/`. Kiểm tra phiên bản 1.6.3 và nhập lại khóa Gemini. |
+| Đứng ở bước 4/4 hoặc đồng hồ vẫn chạy | Bấm **Dừng tìm**. Khi cửa sổ đang mở, tiện ích kiểm tra tiến trình nền mỗi 15 giây. Nếu tiến trình bị ngắt, bạn có thể bắt đầu lượt mới. |
+| Gemini báo giới hạn yêu cầu | Chờ hết thời gian đếm ngược. Nếu lỗi lặp lại, kiểm tra hạn mức và mô hình trong Google AI Studio. |
+| Không thấy nút thêm nhóm | Chọn một nước cụ thể, kiểm tra đăng nhập và bật hiển thị nút thêm nhóm. Tải lại trang mạng xã hội. |
+| Ít kết quả hơn mong muốn | Thử từ khóa bản địa khác, kiểm tra nhóm bị chặn, nhóm đã lưu và số trang tự động còn lại. |
+
+## Dành cho người phát triển
+
+Tiện ích dùng Manifest V3 và được tải trực tiếp từ thư mục mã nguồn. Không cần bước biên dịch để cài vào Chrome.
+
+| Thư mục | Chức năng |
+|---|---|
+| [background](background/) | Kết nối Social360, điều phối tìm kiếm, kiểm chứng, giới hạn trang và xử lý dừng. |
+| [popup](popup/) | Đăng nhập, chọn thị trường, điều khiển tìm kiếm và duyệt kết quả. |
+| [content](content/) | Đọc thông tin nhóm và hiển thị nút thêm nhóm trên Facebook, LinkedIn. |
+| [shared](shared/) | Chuẩn hóa liên kết, quản lý danh sách chặn và lịch sử từ khóa. |
+| [tests](tests/) | Kiểm thử luồng tìm kiếm, đăng nhập và điều khiển tiến trình bằng dữ liệu giả lập. |
+
+Chạy từ thư mục chứa `manifest.json` bằng Node.js có hỗ trợ `node:test`.
+
+```sh
+node --test tests/market-search.test.js tests/popup-login.test.js
+```
+
+Kết quả đạt khi báo cáo hiển thị `fail 0`. Các bài kiểm thử dùng dữ liệu giả lập. Khi kiểm tra trực tiếp trên Chrome, hãy thử đăng nhập, tìm một nhóm, dừng ở bước kiểm chứng và mở lại tiện ích. Chỉ bấm lưu khi muốn tạo bản ghi thật trên Social360.

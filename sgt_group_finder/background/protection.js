@@ -1,35 +1,47 @@
 "use strict";
 
-const protectionDefault = 30;
+const pageBudget = 30;
+const restDuration = 10 * 60 * 1000;
 const facebookWarnings = {
   login: "Facebook yêu cầu đăng nhập.",
   checkpoint: "Facebook yêu cầu xác minh tài khoản.",
   limited: "Facebook đang hạn chế truy cập."
 };
 
-async function protectionState() {
-  const { fbProtection = {} } = await chrome.storage.session.get("fbProtection");
-  return { used: 0, limit: protectionDefault, warning: "", ...fbProtection };
-}
-
 function changeProtection(update) {
   return navigator.locks.request("fbProtection", async () => {
-    const state = await protectionState();
-    update(state);
-    await chrome.storage.session.set({ fbProtection: state });
+    const {fbProtection: saved = {}} = await chrome.storage.local.get("fbProtection");
+    const now = Date.now();
+    const state = {used: Math.min(saved.used || 0, pageBudget), limit:pageBudget,
+      restUntil:saved.restUntil || 0, warning:saved.warning || ""};
+    // Carry over today's usage once when upgrading from the daily counter.
+    if (saved.day && saved.day !== new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Ho_Chi_Minh"}).format(now)) state.used = 0;
+    if (state.restUntil && state.restUntil <= now) {
+      state.used = 0;
+      state.restUntil = 0;
+    }
+    update?.(state);
+    if (state.used >= pageBudget && !state.restUntil) state.restUntil = now + restDuration;
+    if (update || saved.day || saved.restUntil !== undefined && saved.restUntil !== state.restUntil) {
+      await chrome.storage.local.set({ fbProtection: state });
+    }
     return state;
   });
 }
 
-function checkProtection(state) {
+function protectionState() {
+  return changeProtection();
+}
+
+function checkAccount(state) {
   if (state.warning) throw new Error(state.warning + " Hãy kiểm tra tài khoản trên Facebook trước khi tìm tiếp.");
-  if (state.used >= state.limit) throw new Error("Đã đạt giới hạn mở trang Facebook tự động trong phiên Chrome này.", {cause:"pageLimit"});
 }
 
 async function openFacebookPage(url, signal) {
   await changeProtection(state => {
     signal.throwIfAborted();
-    checkProtection(state);
+    checkAccount(state);
+    if (state.used >= state.limit) throw new Error("Đã hết lượt mở trang. Đang nghỉ 10 phút.", {cause:"pageLimit"});
     state.used++;
   });
   signal.throwIfAborted();

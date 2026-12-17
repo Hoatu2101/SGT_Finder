@@ -321,7 +321,7 @@ async function showMain(session) {
     await initSearch(session.uid);
   } catch (error) {
     if (error.expired) throw error;
-    $("aiSearch").disabled = $("recheck").disabled = $("pageLimit").disabled = true;
+    $("aiSearch").disabled = $("recheck").disabled = true;
     $("accountWarning").textContent = "Chưa thể bật tìm tự động. " + error.message;
     $("protection").classList.add("warning");
   }
@@ -441,7 +441,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 const [major, minor, patch] = chrome.runtime.getManifest().version.split(".").map(Number);
-if (major === 1 && (minor < 6 || (minor === 6 && !patch))) $("updatePanel").hidden = false;
+if (major === 1 && (minor < 6 || (minor === 6 && (patch || 0) < 3))) $("updatePanel").hidden = false;
 $("reloadExtension").onclick = async () => {
     try {
       const { aiJob } = await chrome.storage.session.get("aiJob");

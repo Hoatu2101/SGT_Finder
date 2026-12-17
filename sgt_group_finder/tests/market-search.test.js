@@ -58,22 +58,21 @@ test("localized queries keep local spelling and avoid adding the country twice",
   assert.equal(env.targetMarket("VN", "Vietnam").query("linh kiện Việt Nam"), "linh kiện");
 });
 
-test("session budget and restriction lock prevent further automatic tabs", async () => {
+test("cooldown and restriction lock prevent further automatic tabs", async () => {
   const { store, env } = fixture();
   let opened = 0;
   env.chrome.tabs = { create: async () => ({ id: ++opened }) };
   const controller = new AbortController();
   const url = "https://www.facebook.com/search/groups/?q=abc";
-  await env.changeProtection(state => { state.limit = 1; });
+  await env.changeProtection(state => { state.used = 29; });
   await env.openFacebookPage(url, controller.signal);
-  await assert.rejects(env.openFacebookPage(url, controller.signal), /giới hạn/);
-  await env.changeProtection(state => { state.limit = 10; });
+  await assert.rejects(env.openFacebookPage(url, controller.signal), /hết lượt/);
   env.controller = controller;
   vm.runInContext("aiController = controller", env);
   await assert.rejects(env.checkFacebookPage({url:"https://www.facebook.com/checkpoint/123"}, null, controller.signal), /xác minh/);
   assert.equal(controller.signal.aborted, true);
   await assert.rejects(env.openFacebookPage(url, new AbortController().signal), /xác minh/);
-  assert.equal(store.fbProtection.used, 1);
+  assert.equal(store.fbProtection.used, 30);
   assert.equal(opened, 1);
   await assert.rejects(env.checkFacebookPage({url}, {warning:"limited"}, new AbortController().signal), /hạn chế/);
   assert.match(store.fbProtection.warning, /hạn chế/);
@@ -99,7 +98,7 @@ test("last available tab cannot be claimed twice, and its results survive", asyn
   const { store, env } = fixture();
   let opened = 0;
   env.chrome.tabs = { create: async () => ({ id: ++opened }) };
-  await env.changeProtection(state => { state.limit = 1; });
+  await env.changeProtection(state => { state.used = 29; });
   env.collectFacebook = async (q, signal) => {
     await env.openFacebookPage("https://www.facebook.com/search/groups/", signal);
     return [{url:"a", name:"Bangkok chips"}];
@@ -109,7 +108,7 @@ test("last available tab cannot be claimed twice, and its results survive", asyn
     industryId:3, industry:"Chips", industries:[[3,"Chips"]], keyword:"chips",
     suggested:["Bangkok chips","Bangkok market"], mode:"fast", model:"gemini-test", limit:5, useCache:false });
   assert.equal(opened, 1);
-  assert.equal(store.fbProtection.used, 1);
+  assert.equal(store.fbProtection.used, 30);
   assert.equal(store.aiJob.stats.limitReached, true);
   assert.equal(store.aiJob.results[0].item.url, "a");
 });
@@ -159,7 +158,44 @@ function reuseFixture() {
   return {env,store,calls,input,url};
 }
 
+test("the 30th page starts ten minutes of rest across midnight and browser restart", async () => {
+  const {env,store} = fixture();
+  env.now = Date.parse("2026-12-17T16:59:59Z");
+  vm.runInContext("Date.now = () => now",env);
+  env.chrome.tabs = {create: async () => ({id:1})};
+  const open = () => env.openFacebookPage("https://www.facebook.com/search/groups/",new AbortController().signal);
+  for (let n=0;n<29;n++) await open();
+  assert.equal(store.fbProtection.restUntil,0);
+  await open();
+  assert.equal(store.fbProtection.restUntil,env.now+600000);
+  env.chrome.storage.session = {get:async () => ({})};
+  env.now += 599999;
+  await assert.rejects(open(),/hết lượt/);
+  await env.changeProtection(state => {state.warning="checkpoint";});
+  env.now++;
+  const state = await env.protectionState();
+  assert.equal(state.used,0);
+  assert.equal(state.restUntil,0);
+  assert.equal(state.limit,30);
+  assert.equal(state.warning,"checkpoint");
+  assert.throws(()=>env.checkAccount(state),/checkpoint/);
+  await env.changeProtection(state => {state.warning="";});
+  await open();
+  assert.equal(store.fbProtection.used,1);
+});
+
 for (const countryId of [2,0]) {
+  test("cooldown forces saved data even with cache off, market " + countryId, async () => {
+    const {env,store,calls,input} = reuseFixture();
+    await env.changeProtection(state => {state.used = state.limit;});
+    await env.runSearch({...input, countryId, limit:5, useCache:false});
+    assert.equal(store.aiJob.results.length,1,store.aiJob.text);
+    assert.equal(store.aiJob.stats.searches,0);
+    assert.equal(store.aiJob.stats.about,0);
+    assert.equal(store.aiJob.cachePreference,false);
+    assert.deepEqual(calls,[]);
+    assert.equal(store.fbProtection.used,30);
+  });
   test("local pool first, then reuse verdict without any Facebook or Gemini call, market " + countryId, async () => {
     const {env,store,calls,input,url} = reuseFixture();
     input.countryId = countryId;

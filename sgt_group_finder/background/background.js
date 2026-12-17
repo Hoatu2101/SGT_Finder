@@ -281,19 +281,17 @@ const handlers = {
     await chrome.storage.session.set({[key]:words});
     return { words };
   },
-  async AI_PROTECTION({ limit, acknowledge }) {
-    if (limit === undefined && !acknowledge) return protectionState();
+  async AI_PROTECTION({ acknowledge }) {
+    if (!acknowledge) return protectionState();
     if (aiController) throw new Error("Chờ lượt tìm dừng trước khi thay đổi cài đặt.");
     return changeProtection(state => {
       if (acknowledge) state.warning = "";
-      if (Number.isInteger(limit) && limit >= 1 && limit <= 100) state.limit = limit;
     });
   },
   async AI_START(request) {
     if (bulkSaving) throw new Error("Đang lưu danh sách.");
     const { pausedSearch } = await chrome.storage.session.get("pausedSearch");
     if (pausedSearch?.request.uid === request.uid) throw new Error("Hãy tiếp tục hoặc dừng lượt đang tạm dừng.");
-    checkProtection(await protectionState());
     await runSearch(request);
     return {};
   },
@@ -304,7 +302,6 @@ const handlers = {
   async AI_RESUME({uid}) {
     const { pausedSearch } = await chrome.storage.session.get("pausedSearch");
     if (!pausedSearch || pausedSearch.request.uid !== uid || bulkSaving) throw new Error("Không thể tiếp tục lượt tìm này.");
-    checkProtection(await protectionState());
     await runSearch(pausedSearch.request, pausedSearch.entries);
     return {};
   },

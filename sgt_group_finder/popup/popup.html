@@ -94,16 +94,8 @@
       </div>
       <details class="advanced">
       <summary>Tùy chọn nâng cao</summary>
-      <label>Giới hạn trang Facebook tự mở mỗi phiên Chrome
-        <select id="pageLimit">
-          <option value="10">10 trang</option>
-          <option value="30" selected>30 trang</option>
-          <option value="50">50 trang</option>
-          <option value="100">100 trang</option>
-        </select>
-      </label>
-      <p class="hint">Tính cả trang tìm kiếm và trang Giới thiệu. Đổi giới hạn không đặt lại số trang đã dùng.</p>
-      <label class="check"><input type="checkbox" id="useCache" checked> Ưu tiên dữ liệu có sẵn, chỉ tìm thêm khi thiếu nhóm</label>
+      <p class="hint">Sau 30 lượt mở trang tìm kiếm hoặc Giới thiệu trên Facebook, tiện ích nghỉ 10 phút.</p>
+      <label class="check" id="cacheChoice"><input type="checkbox" id="useCache" checked> Ưu tiên dữ liệu có sẵn, chỉ tìm thêm khi thiếu nhóm</label>
       <p class="hint">Luôn bỏ qua nhóm bạn đã chặn thủ công. Nhóm từng bị loại ở thị trường khác có thể được xét lại.</p>
       <p class="hint" id="modeHint"></p>
       <label>Mô hình Gemini dùng để kiểm tra nhóm<input type="text" id="aiModel" value="gemini-3.6-flash" maxlength="87" spellcheck="false"></label>

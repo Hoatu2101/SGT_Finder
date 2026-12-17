@@ -11,6 +11,9 @@ async function searchWorld(options) {
   const skip = new Set(reused.map(v=>v.url));
   for (const v of reused) items.set(v.url,pool.get(v.url));
   if (reused.length === limit) return finish("Đủ " + reused.length + " nhóm từ dữ liệu có sẵn. Không cần mở Facebook.",reused);
+  if (job.savedOnly && !options.hasReplay) {
+    return finish("Đang nghỉ mở trang Facebook. Tìm được " + reused.length + "/" + limit + " nhóm từ dữ liệu có sẵn.", reused);
+  }
   setStage(1);
   const fresh = new Map();
   try {

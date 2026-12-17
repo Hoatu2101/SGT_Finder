@@ -70,7 +70,7 @@ $("blockForm").onsubmit = event => {
   changeBlock(FeGroupUrl.facebookGroup($("link").value.trim()), true);
 };
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" && changes.fbProtection?.newValue) showProtection(changes.fbProtection.newValue);
+  if (area === "local" && changes.fbProtection?.newValue) showProtection(changes.fbProtection.newValue);
   if (area === "local" && (changes.feBlacklist || changes.feCountryBlocks)) renderBlocks();
   if (area === "session" && changes.aiBulk) {
     bulkState = changes.aiBulk.newValue;
@@ -80,22 +80,32 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 let currentJob, bulkState, submitting = false;
-let protection;
+let protection, resetTimer;
 function showProtection(state) {
   protection = state;
   const exhausted = state.used >= state.limit;
-  $("pageLimit").value = String(state.limit);
-  $("pageCount").textContent = "Đã dùng " + state.used + "/" + state.limit + " trang tự động trong phiên Chrome này.";
+  if (resetTimer) clearTimeout(resetTimer);
+  const counter = "Đã dùng " + state.used + "/" + state.limit + " lượt mở trang Facebook.";
+  function tick() {
+    $("pageCount").textContent = counter;
+    if (!state.restUntil) return;
+    const remaining = Math.ceil((state.restUntil - Date.now()) / 1000);
+    if (remaining <= 0) {
+      send("AI_PROTECTION").then(showProtection).catch(error => note(error.message));
+      return;
+    }
+    $("pageCount").textContent += " Nghỉ còn " + Math.floor(remaining / 60) + ":" + String(remaining % 60).padStart(2,"0");
+    resetTimer = setTimeout(tick, 1000);
+  }
+  tick();
+  $("aiSearch").textContent = exhausted ? "Tìm trong dữ liệu có sẵn" : "Tìm tự động trên Facebook với Gemini";
+  $("cacheChoice").hidden = exhausted;
   $("protection").classList.toggle("warning", Boolean(state.warning || exhausted));
   $("accountWarning").textContent = state.warning
     ? state.warning + " Đã ngừng mở trang. Hãy kiểm tra tài khoản trực tiếp trên Facebook."
-    : exhausted ? "Đã đạt giới hạn. Tiện ích sẽ không mở thêm trang tự động." : "";
+    : exhausted ? "Trong lúc nghỉ, bạn vẫn có thể kiểm tra nhóm đã thu thập bằng Gemini." : "";
   $("acknowledge").hidden = !state.warning;
 }
-$("pageLimit").onchange = async () => {
-  try { showProtection(await send("AI_PROTECTION", {limit:Number($("pageLimit").value)})); }
-  catch (error) { if (protection) showProtection(protection); note(error.message); }
-};
 $("acknowledge").onclick = async () => {
   if (!confirm("Bạn đã kiểm tra Facebook và tài khoản không còn bị yêu cầu xác minh hoặc hạn chế truy cập?")) return;
   try { showProtection(await send("AI_PROTECTION", {acknowledge:true})); }
@@ -428,7 +438,7 @@ function renderJob(job) {
   $("aiSearch").disabled = $("aiSearch").hidden = active;
   $("stop").hidden = $("searchControls").hidden = !active;
   $("pause").textContent = job?.paused ? "Tiếp tục" : "Tạm dừng";
-  $("pageLimit").disabled = $("acknowledge").disabled = Boolean(job?.running);
+  $("acknowledge").disabled = Boolean(job?.running);
   showWait(job);
   $("recheck").disabled = active;
   $("reviewBatch").hidden = !job?.autoCount;
@@ -477,7 +487,7 @@ async function initSearch(userId) {
   if (bulkState?.running && !(await send("AI_BULK_STATUS")).running) bulkState.running = false;
   if (aiJob?.uid === uid && aiJob.mode) {
     $("searchMode").value = aiJob.mode;
-    $("useCache").checked = aiJob.useCache !== false;
+    $("useCache").checked = aiJob.cachePreference ?? (aiJob.useCache !== false);
     modeHint();
   }
   if (aiJob?.uid === uid && aiJob.model) $("aiModel").value = aiJob.model;
@@ -533,6 +543,7 @@ async function startSearch(recheck) {
     if ($("suggestMore").disabled && !suggestedWords.length) resetSuggestions();
     await send("AI_START", {
       ...searchKeywords(),
+      savedOnly: Boolean(protection && protection.used >= protection.limit),
       recheck, mode: $("searchMode").value || "balanced", useCache: $("useCache").checked !== false, countryCode: selected?.code, countryName: selected?.name,
       otherCountries: data.countries.filter(c => c.id !== selected?.id).map(({id,code,name}) => ({id,code,name})),
       uid, model: $("aiModel").value.trim(), countryId: Number(ui.country.value), industryId: Number(ui.industry.value),

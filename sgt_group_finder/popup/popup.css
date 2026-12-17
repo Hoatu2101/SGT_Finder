@@ -154,7 +154,6 @@ summary:hover { color: var(--brand); }
 #protection.warning { background: #fff4df; color: #854305; }
 #accountWarning:empty { display: none; }
 #accountWarning { margin: 5px 0; }
-#pageLimit { margin-top: 4px; }
 summary { cursor:pointer; color:var(--muted); }
 article { border-top:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
 .flex { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
