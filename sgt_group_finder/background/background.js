@@ -2,6 +2,7 @@
 // Frontier Expansion, trả danh sách link đã có trong ô cho trang Facebook / LinkedIn và thêm nhóm mới.
 importScripts("../shared/group_url.js", "quota.js", "country.js", "../shared/blacklist.js", "facebook-search.js", "search-tools.js", "world-search.js", "reuse.js", "ai-worker.js");
 
+importScripts("../shared/keyword_history.js", "protection.js");
 const S360 = { url: "https://social360.sge.vn", db: "social360" };
 const SOCIAL_NAMES = { facebook: ["facebook"], linkedin: ["linkedin"] };
 const INDEX_TTL_MS = 60 * 1000;
@@ -201,7 +202,7 @@ async function saveAll({ uid, countryId, batch, rows }) {
         const destination = countryId || aiJob.results.find(r => r.item.url === entry.url)?.verdict.countryId;
         if (!destination) throw new Error("Chưa xác minh quốc gia.");
         const result = await handlers.AI_SAVE({ uid, countryId: destination, batch, url: entry.url,
-          industryId: entry.industryId, confirmCountry: true }, catalog);
+          industryId: entry.industryId, confirmCountry: false }, catalog);
         entry.state = result.duplicate ? "duplicate" : "saved";
       } catch (error) {
         entry.state = "error";
@@ -231,7 +232,7 @@ const handlers = {
     await rpc("/web/session/destroy").catch(() => null);
     socialIdCache = null;
     aiController?.abort();
-    await chrome.storage.session.remove(["geminiKey", "aiJob", "aiBulk"]);
+    await chrome.storage.session.remove(["geminiKey", "aiJob", "aiBulk", "pausedSearch", "fbRecentSearches"]);
     indexCache.clear();
     return {};
   },
@@ -253,11 +254,11 @@ const handlers = {
     const { geminiKey } = await chrome.storage.session.get("geminiKey");
     if (!geminiKey) throw new Error("Nhập Gemini API key để nhận gợi ý.");
     if (!context?.industry) throw new Error("Chọn ngành nghề để nhận gợi ý.");
-    const key = "suggest:" + JSON.stringify(context);
+    const key = "suggest-local:" + JSON.stringify(context);
     const cached = (await chrome.storage.session.get(key))[key];
     if (!refresh && cached?.length) return { words: cached };
     const language = context.countryCode === "VN" ? "Vietnamese only, no country or city names"
-      : context.country ? "the primary local language of the target country, without country names"
+      : context.country ? "the target country's local language and writing system, using natural terms that local buyers and sellers use. Include two variations with a major local city, without country names"
       : "a mix of English and the language of the industry name, without locations";
     const prompt = "Suggest 6 short, distinct Facebook group search phrases in " + language +
       ". Every phrase must fit BOTH the parent industry group and the specific industry in the Odoo catalog. " +
@@ -280,9 +281,70 @@ const handlers = {
     await chrome.storage.session.set({[key]:words});
     return { words };
   },
-  async AI_START(request) { if (bulkSaving) throw new Error("Đang lưu danh sách."); await runSearch(request); return {}; },
-  async AI_STOP() { aiController?.abort(); return {}; },
-  async AI_STATUS() { return { running: Boolean(aiController) }; },
+  async AI_PROTECTION({ limit, acknowledge }) {
+    if (limit === undefined && !acknowledge) return protectionState();
+    if (aiController) throw new Error("Chờ lượt tìm dừng trước khi thay đổi cài đặt.");
+    return changeProtection(state => {
+      if (acknowledge) state.warning = "";
+      if (Number.isInteger(limit) && limit >= 1 && limit <= 100) state.limit = limit;
+    });
+  },
+  async AI_START(request) {
+    if (bulkSaving) throw new Error("Đang lưu danh sách.");
+    const { pausedSearch } = await chrome.storage.session.get("pausedSearch");
+    if (pausedSearch?.request.uid === request.uid) throw new Error("Hãy tiếp tục hoặc dừng lượt đang tạm dừng.");
+    checkProtection(await protectionState());
+    await runSearch(request);
+    return {};
+  },
+  async AI_PAUSE() {
+    if (aiController) aiController.abort(new Error("Tạm dừng", { cause: "pause" }));
+    return {};
+  },
+  async AI_RESUME({uid}) {
+    const { pausedSearch } = await chrome.storage.session.get("pausedSearch");
+    if (!pausedSearch || pausedSearch.request.uid !== uid || bulkSaving) throw new Error("Không thể tiếp tục lượt tìm này.");
+    checkProtection(await protectionState());
+    await runSearch(pausedSearch.request, pausedSearch.entries);
+    return {};
+  },
+  async AI_STOP({uid, batch}) {
+    const {aiJob} = await chrome.storage.session.get("aiJob");
+    if (!aiJob || aiJob.uid !== uid || aiJob.batch !== batch ||
+        (!aiJob.running && !aiJob.paused)) return {};
+    const controller = aiController;
+    if (controller && (controller.batch !== batch || controller.uid !== uid)) return {};
+    if (controller) {
+      controller.stopped = true;
+      controller.abort();
+    }
+    try {
+      // The worker may have restarted while the popup still shows a running job.
+      const stopped = {...aiJob, running:false, paused:false, text:"Đã dừng tìm.",
+        results:controller?.verified?.() || aiJob.results || []};
+      if (stopped.stats) stopped.stats.elapsed = Date.now() - batch;
+      delete stopped.preview;
+      delete stopped.resume;
+      delete stopped.unverified;
+      await chrome.storage.session.set({aiJob:stopped});
+      await chrome.storage.session.remove("pausedSearch");
+      return {job:stopped};
+    } finally {
+      if (aiController === controller) aiController = null;
+    }
+  },
+  async AI_STATUS({uid, batch}) {
+    if (aiController) return {running:true};
+    const {aiJob} = await chrome.storage.session.get("aiJob");
+    if (!aiController && aiJob?.running && aiJob.uid === uid && aiJob.batch === batch) {
+      aiJob.running = false;
+      aiJob.text = "Tiến trình bị gián đoạn. Bạn có thể tìm lại.";
+      if (aiJob.stats) aiJob.stats.elapsed = Date.now() - batch;
+      delete aiJob.preview;
+      await chrome.storage.session.set({aiJob});
+    }
+    return {running:Boolean(aiController)};
+  },
   async AI_EXISTING({ countryId, urls }) {
     const media = (await socialIds()).facebook;
     if (!media) throw new Error("Social360 chưa có Facebook.");
@@ -339,10 +401,16 @@ const handlers = {
     if (message.batch && aiJob?.batch !== message.batch) throw new Error("Lượt tìm đã thay đổi.");
     const item = checkedGroup(aiJob, message.uid, country, url, message.confirmCountry);
     if (!item) throw new Error("Nhóm chưa được xác nhận đúng quốc gia hoặc kết quả đã hết hiệu lực.");
-    return addGroup({ url, name: item.name, members: item.members, privacy: item.privacy, source: "Gemini Facebook" }, {
+    const saved = await addGroup({ url, name: item.name, members: item.members, privacy: item.privacy, source: "Gemini Facebook" }, {
       active: true, countryId: country.id, countryName: country.name,
       industryId: industry.id, industryName: industry.name
     });
+    if (saved.id && !saved.duplicate && item.searchQuery) {
+      // An unavailable local history must never turn a successful Odoo save into an error.
+      await KeywordHistory.record(message.uid, country.id, industry.id, item.searchQuery)
+        .catch(() => console.warn("Không thể lưu thống kê từ khóa."));
+    }
+    return saved;
   },
   async ADD_GROUP(message) {
     return addGroup(message);

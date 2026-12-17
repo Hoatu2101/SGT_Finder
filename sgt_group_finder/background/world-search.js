@@ -1,7 +1,7 @@
 async function searchWorld(options) {
   const {job,previous,items,kept,finish,limit,progress,setStage} = options;
   if (previous || !job.useCache) return searchWorldPass(options);
-  await progress("1/4 · Đối chiếu Blacklist trên tất cả quốc gia…");
+  await progress("1/4 · Kiểm tra dữ liệu có sẵn trên tất cả quốc gia…");
   const pool = new Map();
   const reused = await searchWorldPass({...options,reuse:true,items:pool,kept:[],
     finish:(_text,results=[])=>results});
@@ -10,7 +10,7 @@ async function searchWorld(options) {
   job.unassigned = [];
   const skip = new Set(reused.map(v=>v.url));
   for (const v of reused) items.set(v.url,pool.get(v.url));
-  if (reused.length === limit) return finish(reused.length + " nhóm phù hợp từ Blacklist.",reused);
+  if (reused.length === limit) return finish("Đủ " + reused.length + " nhóm từ dữ liệu có sẵn. Không cần mở Facebook.",reused);
   setStage(1);
   const fresh = new Map();
   try {
@@ -18,7 +18,7 @@ async function searchWorld(options) {
       finish:(text,results=[])=>{
         for (const [url,row] of fresh) items.set(url,row);
         const all = [...reused,...results];
-        return finish(reused.length ? all.length + " nhóm phù hợp, gồm " + reused.length + " nhóm từ Blacklist." : text,all);
+        return finish(reused.length ? all.length + " nhóm phù hợp, gồm " + reused.length + " nhóm từ dữ liệu có sẵn." : text,all);
       }});
   } catch (error) {
     for (const [url,row] of fresh) items.set(url,row);
@@ -43,6 +43,12 @@ async function searchWorldPass({ countries, industry, industryId, industries, ke
   const blocked = await readBlocks(0);
   const topic = keyword || industry;
   if (reuse) {
+    for (const row of tools.savedGroups()) {
+      const matches = identify(row.name + " " + row.locationHint);
+      if (matches.length === 1 && matches[0].country.id === row.countryId) {
+        found.set(row.url,{...row, locationHint:matches[0].place});
+      }
+    }
     const rows = scanBlacklist(blocked.automatic,blocked.urls,job,industryId,keyword,keywordContext?.seeds,tools,(entry,text)=>{
       const matches = identify(text);
       if (matches.length !== 1) return null;
@@ -50,7 +56,7 @@ async function searchWorldPass({ countries, industry, industryId, industries, ke
       if (entry.destinationId && entry.destinationId !== country.id) return null;
       return {countryId:country.id,locationHint:place};
     });
-    for (const row of rows) found.set(row.url,row);
+    for (const row of rows) if (!found.has(row.url)) found.set(row.url,row);
   } else if (previous) {
     for (const row of previous.unverified) found.set(row.url, row);
     for (const row of previous.unassigned || []) pending.set(row.url, row);
@@ -62,7 +68,7 @@ async function searchWorldPass({ countries, industry, industryId, industries, ke
       .map(t => t.trim().slice(0,120)))].slice(0,tools.queries);
     setStage(2);
     await progress("2/4 · Đang tìm nhóm trên Facebook…");
-    await searchWaves(queries, 2, signal, q => tools.collect(q,signal,limit), async rows => {
+    await searchWaves(queries, skip.size ? 1 : 2, signal, q => tools.collect(q,signal,limit - found.size), async rows => {
       for (const { cardText, ...row } of rows) {
         if (skip.has(row.url) || blocked.urls.has(row.url) || found.has(row.url)) continue;
         const text = row.name + " " + (cardText || "");
@@ -98,7 +104,8 @@ async function searchWorldPass({ countries, industry, industryId, industries, ke
   const approved = kept;
   function accept(row) {
     const hit = tools.verdict(row);
-    const cached = !reuse || (hit?.industryId === industryId && hit.keywordChecked) ? hit : null;
+    const cached = !reuse || (hit?.industryId === industryId && (row.exact || hit.keywordChecked) &&
+      hit.countryId === row.countryId && hit.place === row.locationHint) ? hit : null;
     if (excluded(row,cached?.industryId || industryId)) return;
     items.set(row.url,row);
     if (cached) { tools.stats.hits++; approved.push(cached); }
@@ -120,8 +127,7 @@ async function searchWorldPass({ countries, industry, industryId, industries, ke
     const tasks = queue.slice(0, Math.min(limit,tools.about));
     let completed = 0;
     await searchWaves(tasks,tools.workers,signal,async row=>{
-      tools.stats.about++;
-      return {row,intro:await groupIntroduction(row.url,signal)};
+      return {row,intro:await tools.readIntro(row.url)};
     },async ({row,intro})=>{
       if (intro) {
         const matches = identify(row.name + " " + intro);

@@ -24,6 +24,10 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
   const key = "feSearchCache1";
   const store = useCache ? (await chrome.storage.local.get(key))[key] || {} : {};
   const now = Date.now();
+  const recentKey = "fbRecentSearches";
+  const recent = useCache ? (await chrome.storage.session.get(recentKey))[recentKey] || [] : [];
+  const pages = recent.filter(page => page.uid === job.uid && page.expires > now);
+  let pagesChanged = false;
   const cache = new Map(Object.entries(store).filter(([,v])=>v.expires > now));
   let dirty = cache.size !== Object.keys(store).length;
   const remember = (id, data, hours) => {
@@ -36,8 +40,33 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
   const aboutKey = row => JSON.stringify(["about", job.uid, row.url, row.name]);
   return {
     ...preset, stats,
+    // Rebuild candidates from the existing verdict index, including earlier versions.
+    savedGroups() {
+      const groups = new Map();
+      for (const [id, {data: verdict}] of cache) {
+        if (verdict?.status !== "approved" || !verdict.countryMatch || !verdict.place ||
+            verdict.industryId !== industryId || !industries.some(([i,n]) => i === industryId && n === verdict.industryName)) continue;
+        let parts, source;
+        try {
+          parts = JSON.parse(id);
+          source = JSON.parse(parts[0]);
+        } catch { continue; }
+        if (!Array.isArray(source) || source[0] !== job.uid) continue;
+        const [,url,name,countryId,locationHint,privacy] = parts;
+        const destination = countryId || source[1];
+        if (!destination || (job.countryId && destination !== job.countryId) ||
+            !url || FeGroupUrl.facebookGroup(url) !== url || url !== verdict.url || !name) continue;
+        const exact = parts[0] === scope;
+        if (!exact && groups.get(url)?.exact) continue;
+        groups.set(url, {url, name, privacy, members:verdict.members, exact,
+          countryId:destination, locationHint:locationHint || verdict.place,
+          searchQuery:verdict.searchQuery, originalHint:locationHint});
+      }
+      stats.saved = groups.size;
+      return [...groups.values()];
+    },
     async terms(prompt, request) {
-      const id = JSON.stringify(["terms",scope,mode]);
+      const id = JSON.stringify(["local-terms",scope,mode]);
       const cached = cache.get(id)?.data;
       if (cached) {
         stats.keywordHit = true;
@@ -48,8 +77,18 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
       return terms;
     },
     async collect(q, signal, limit) {
+      const page = pages.find(p => p.q === q && p.limit >= limit);
+      if (page) {
+        stats.pagesReused = (stats.pagesReused || 0) + 1;
+        return page.rows.map(row => ({ ...row, searchQuery: q }));
+      }
+      const rows = await collectFacebook(q,signal,limit);
       stats.searches++;
-      return collectFacebook(q,signal,limit);
+      if (useCache && rows.length) {
+        pages.unshift({ uid:job.uid, q, limit, rows:rows.slice(0,50), expires:Date.now()+600000 });
+        pagesChanged = true;
+      }
+      return rows.map(row => ({ ...row, searchQuery: q }));
     },
     intro(row) { return cache.get(aboutKey(row))?.data; },
     rememberIntro(row, hint) { remember(aboutKey(row),hint,24); },
@@ -61,9 +100,14 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
     rememberVerdict(row,v) {
       if (v.status !== "approved" || !v.countryMatch || !v.place) return;
       const industryName = industries.find(([id])=>id===v.industryId)?.[1];
-      remember(verdictKey(row), {...v, industryName, reason:String(v.reason || "").slice(0,240)},24);
+      remember(verdictKey(row), {...v, industryName, members:row.members, searchQuery:row.searchQuery,
+        reason:String(v.reason || "").slice(0,240)},24);
     },
     async flush() {
+      if (pagesChanged) {
+        try { await chrome.storage.session.set({[recentKey]:pages.slice(0,12)}); }
+        catch { stats.cacheWriteFailed = true; }
+      }
       if (!dirty) return;
       // Best effort. A full local store must not discard a completed search.
       try { await chrome.storage.local.set({[key]:Object.fromEntries([...cache].slice(-750))}); }

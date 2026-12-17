@@ -2,7 +2,7 @@
 async function collectFacebook(query, signal, limit) {
   signal.throwIfAborted();
   const url = "https://www.facebook.com/search/groups/?q=" + encodeURIComponent(query);
-  const { id } = await chrome.tabs.create({ active: false, url });
+  const { id } = await openFacebookPage(url, signal);
   let owned = true, ready = false;
   const rows = new Map();
   try {
@@ -11,7 +11,7 @@ async function collectFacebook(query, signal, limit) {
       const tab = await chrome.tabs.get(id);
       if (tab.active) owned = false;
       const result = await chrome.tabs.sendMessage(id, { type: "FB_RESULTS", query }).catch(() => null);
-      if (result?.login) throw new Error("Đăng nhập Facebook trên hồ sơ Chrome này rồi tìm lại.");
+      await checkFacebookPage(tab, result, signal);
       if (!result?.rows) continue;
       ready = true;
       const count = rows.size;
@@ -37,7 +37,7 @@ async function groupIntroduction(link, signal) {
   signal.throwIfAborted();
   if (!link || FeGroupUrl.facebookGroup(link) !== link) return "";
   const url = link.replace("https://facebook.com/", "https://www.facebook.com/") + "/about/";
-  const { id } = await chrome.tabs.create({active:false, url});
+  const { id } = await openFacebookPage(url, signal);
   let owned = true;
   try {
     for (let n=0; n<6; n++) {
@@ -46,7 +46,7 @@ async function groupIntroduction(link, signal) {
       if (!tab) return "";
       if (tab.active) owned = false;
       const result = await chrome.tabs.sendMessage(id,{type:"FB_ABOUT",url:link}).catch(()=>null);
-      if (result?.login) throw new Error("Facebook yêu cầu đăng nhập. Kiểm tra phiên trước khi tìm tiếp.");
+      await checkFacebookPage(tab, result, signal);
       if (result?.introduction) return result.introduction;
     }
     return "";

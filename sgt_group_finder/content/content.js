@@ -95,7 +95,20 @@
   // Read only group search cards, independently of manual tagging.
   if (SOCIAL === "facebook") chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !["FB_RESULTS", "FB_ABOUT"].includes(msg.type)) return;
-    if (document.querySelector('input[name="pass"]') || /^\/(login|checkpoint)/.test(location.pathname)) {
+    const notice = [document.title, ...Array.from(document.querySelectorAll(
+      '[role="dialog"],[role="alert"],main h1,main h2,[role="main"] [role="heading"]'
+    )).filter(el => !el.closest('[role="article"],[role="feed"]') && el.getClientRects().length)
+      .map(el => el.innerText?.slice(0, 1200))].join(" ");
+    if (/^\/(checkpoint|two_step_verification|challenge|captcha|auth_platform)/i.test(location.pathname) ||
+        /confirm your identity|security check required|xác nhận danh tính|xác minh danh tính|kiểm tra bảo mật/i.test(notice)) {
+      reply({ warning: "checkpoint" });
+      return;
+    }
+    if (/temporarily blocked|we limit how often|you're restricted|try again later|tạm thời bị chặn|bị chặn tạm thời|chúng tôi giới hạn tần suất|bạn đang bị hạn chế|vui lòng thử lại sau/i.test(notice)) {
+      reply({ warning: "limited" });
+      return;
+    }
+    if (document.querySelector('input[name="pass"]') || /^\/login/.test(location.pathname)) {
       reply({ login: true });
       return;
     }
@@ -276,7 +289,7 @@
     box.dataset.url = url;
     const title = document.createElement("span");
     title.className = "fegf-float-title";
-    title.textContent = name || "Group LinkedIn";
+    title.textContent = name || "Nhóm LinkedIn";
     box.append(title);
     if (state.urls.has(U.normalizeUrl(url))) {
       box.append(existingBadge());
@@ -297,8 +310,8 @@
   function existingBadge() {
     const el = document.createElement("span");
     el.className = `${MARK} fegf-existing`;
-    el.textContent = `Đã có trong ô · ${state.label}`;
-    el.title = "Link này đã có trong ô đang chọn của ma trận Frontier Expansion, không thêm lại.";
+    el.textContent = `Đã lưu · ${state.label}`;
+    el.title = "Nhóm này đã được lưu cho quốc gia và ngành đang chọn.";
     return el;
   }
 
@@ -306,7 +319,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `${MARK} fegf-add`;
-    btn.textContent = `+ Thêm vào ô · ${state.label}`;
+    btn.textContent = `+ Thêm nhóm · ${state.label}`;
     btn.title = info.members ? `${info.members.toLocaleString("vi-VN")} thành viên` : "";
     btn.addEventListener("click", async (event) => {
       event.preventDefault();
@@ -326,11 +339,11 @@
       btn.classList.remove("fegf-add");
       btn.classList.add(res.duplicate ? "fegf-existing" : "fegf-added");
       if (res.duplicate) {
-        btn.textContent = `Đã có trong ô · ${res.label}`;
-        btn.title = "Ô này đã có link này (có thể người khác vừa thêm), không thêm lại.";
+        btn.textContent = `Đã lưu · ${res.label}`;
+        btn.title = "Nhóm này đã được lưu cho quốc gia và ngành đang chọn.";
       } else {
         btn.textContent = `Đã thêm · ${res.label}`;
-        btn.title = res.alsoIn?.length ? `Nhóm này cũng có ở ô: ${res.alsoIn.join("; ")}` : "Đã thêm vào ma trận Frontier Expansion.";
+        btn.title = res.alsoIn?.length ? `Nhóm này cũng được lưu tại: ${res.alsoIn.join("; ")}` : "Đã thêm vào ma trận Frontier Expansion.";
       }
       state.urls.add(U.normalizeUrl(info.url));
     } catch (error) {

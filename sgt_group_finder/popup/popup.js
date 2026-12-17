@@ -12,9 +12,18 @@ const ui = {
 const data = { countries: [], groups: [], industries: [], socials: {} };
 
 async function send(type, extra = {}) {
-  const res = await chrome.runtime.sendMessage({ type, ...extra });
-  if (!res?.ok) {
-    const error = new Error(res?.error || "Có lỗi.");
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage({ type, ...extra });
+  } catch {
+    res = null;
+  }
+  if (typeof res?.ok !== "boolean") {
+    $("updatePanel").hidden = false;
+    throw new Error("Tiện ích nền không phản hồi. Bấm Tải lại tiện ích rồi mở lại cửa sổ này.");
+  }
+  if (!res.ok) {
+    const error = new Error(res.error || "Social360 chưa xử lý được yêu cầu. Vui lòng thử lại.");
     error.expired = res?.expired;
     throw error;
   }
@@ -58,14 +67,18 @@ async function saveCell() {
     industryName: industry?.name || "",
     sectorId: Number(ui.sector.value || 0),
   };
-  await chrome.storage.local.set({ feCell: cell });
   renderChips(industry);
+  await chrome.storage.local.set({ feCell: cell });
   await refreshCounts();
 }
 
-function fillIndustries(selectedId) {
+function sectorIndustries() {
   const sector = Number(ui.sector.value || 0);
-  const list = data.industries.filter((i) => !sector || (i.group_id && i.group_id[0] === sector));
+  return data.industries.filter(i => !sector || i.group_id?.[0] === sector);
+}
+
+function fillIndustries(selectedId) {
+  const list = sectorIndustries();
   ui.industry.replaceChildren(...list.map((i) => option(i.id, industryLabel(i))));
   if (list.some((i) => String(i.id) === String(selectedId))) ui.industry.value = String(selectedId);
 }
@@ -99,6 +112,7 @@ function highlightKeyword() {
 }
 
 function chooseKeyword(word) {
+  delete ui.keyword.dataset.history;
   ui.keyword.value = word;
   ui.keyword.dataset.auto = "";
   highlightKeyword();
@@ -112,7 +126,7 @@ function resetSuggestions() {
   $("aiChips").replaceChildren();
   $("suggestMore").disabled = false;
   $("suggestMore").textContent = "Gợi ý AI";
-  $("suggestNote").textContent = "Gợi ý theo nhóm ngành và ngành nghề";
+  $("suggestNote").textContent = "Chọn một gợi ý để điền từ khóa";
 }
 
 function queueSuggestions(refresh = false) {
@@ -169,8 +183,59 @@ for (const field of [ui.country, ui.industry, ui.sector]) {
   });
 }
 
-function renderChips(industry) {
+function sectorKeywords(industry) {
   const words = keywordsOf(industry);
+  if (!industry || !Number(ui.sector.value)) return words;
+  const seen = new Set(words.map(word => word.toLowerCase()));
+  for (const sibling of sectorIndustries()) {
+    if (words.length >= 8) break;
+    if (sibling.id === industry.id) continue;
+    const word = keywordsOf(sibling).find(term => !seen.has(term.toLowerCase()));
+    if (word) {
+      words.push(word);
+      seen.add(word.toLowerCase());
+    }
+  }
+  return words;
+}
+
+let historyVersion = 0;
+$("clearHistory").onclick = async () => {
+  if (!suggestionOwner || !confirm("Xóa lịch sử từ khóa của bạn cho mọi quốc gia và ngành trên trình duyệt này?")) return;
+  try {
+    await KeywordHistory.clear(suggestionOwner);
+    $("historyStatus").textContent = "Đã xóa lịch sử từ khóa. Các nhóm trên Social360 vẫn được giữ nguyên.";
+  } catch {
+    $("historyStatus").textContent = "Chưa xóa được lịch sử. Hãy thử lại.";
+  }
+};
+async function renderHistory() {
+  const version = ++historyVersion;
+  $("history").hidden = true;
+  $("historyWords").replaceChildren();
+  const rows = await KeywordHistory.best(suggestionOwner, Number(ui.country.value), Number(ui.industry.value))
+    .catch(() => []);
+  if (version !== historyVersion) return;
+  for (const { query, count } of rows) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = query + " · " + count + " nhóm";
+    button.onclick = () => {
+      chooseKeyword(query);
+      ui.keyword.dataset.history = query;
+    };
+    $("historyWords").append(button);
+  }
+  $("history").hidden = !rows.length;
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[KeywordHistory.key(suggestionOwner)]) renderHistory();
+});
+
+function renderChips(industry) {
+  renderHistory();
+  const words = sectorKeywords(industry);
   ui.chips.replaceChildren(...words.map((word) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -179,7 +244,8 @@ function renderChips(industry) {
     return b;
   }));
   if (!ui.keyword.value || ui.keyword.dataset.auto === "1") {
-    ui.keyword.value = words[0] || industry?.name || "";
+    delete ui.keyword.dataset.history;
+    ui.keyword.value = keywordsOf(industry)[0] || industry?.name || "";
     ui.keyword.dataset.auto = "1";
   }
 }
@@ -195,7 +261,7 @@ async function refreshCounts() {
     const parts = [];
     if ("facebook" in counts) parts.push(`Facebook ${counts.facebook}`);
     if ("linkedin" in counts) parts.push(`LinkedIn ${counts.linkedin}`);
-    ui.counts.textContent = parts.length ? `Ô này đang có: ${parts.join(" · ")} nhóm.` : "";
+    ui.counts.textContent = parts.length ? `Nhóm đã lưu: ${parts.join(" · ")} nhóm.` : "";
     if (!data.socials.facebook || !data.socials.linkedin) {
       ui.counts.textContent += " Social360 thiếu Social Media Facebook hoặc LinkedIn (Configuration → Social Media).";
     }
@@ -207,7 +273,9 @@ async function refreshCounts() {
 function searchQuery() {
   const word = ui.keyword.value.trim();
   const country = data.countries.find((c) => String(c.id) === ui.country.value);
-  return [word, ui.withCountry.checked ? country?.name : ""].filter(Boolean).join(" ");
+  const name = country?.name;
+  const append = ui.withCountry.checked && name && !word.toLowerCase().includes(name.toLowerCase());
+  return [word, append ? name : ""].filter(Boolean).join(" ");
 }
 
 function openSearch(social) {
@@ -217,7 +285,7 @@ function openSearch(social) {
     return;
   }
   if (!ui.active.checked) {
-    status("Đang tắt đánh dấu: bật lên để thấy nút thêm group trên trang.", true);
+    status("Đang tắt đánh dấu: bật lên để thấy nút thêm nhóm trên trang.", true);
   }
   const url = social === "facebook"
     ? `https://www.facebook.com/search/groups/?q=${encodeURIComponent(q)}`
@@ -228,10 +296,17 @@ function openSearch(social) {
 async function showMain(session) {
   suggestionOwner = session.uid;
   ui.loginBox.hidden = true;
-  ui.mainBox.hidden = false;
-  ui.who.textContent = `Social360: ${session.name || session.login}`;
+  ui.mainBox.hidden = true;
+  ui.who.textContent = `Social360: ${session.name || session.login || session.uid}`;
   status("Đang tải danh mục…");
-  Object.assign(data, await send("OPTIONS"));
+  try {
+    Object.assign(data, await send("OPTIONS"));
+  } catch (error) {
+    if (error.expired) throw error;
+    status("Đã đăng nhập nhưng chưa tải được danh mục. " + error.message, true);
+    $("retrySession").hidden = false;
+    return;
+  }
   const cell = await getCell();
   ui.country.replaceChildren(option(0, "Tất cả quốc gia"), ...data.countries.map((c) => option(c.id, c.code ? `${c.code} · ${c.name}` : c.name)));
   ui.country.value = cell.allCountries ? "0" : String(data.countries.find(c => c.id === cell.countryId)?.id || data.countries[0]?.id || 0);
@@ -239,13 +314,25 @@ async function showMain(session) {
   if (data.groups.some((g) => g.id === cell.sectorId)) ui.sector.value = String(cell.sectorId);
   fillIndustries(cell.industryId);
   ui.active.checked = Boolean(cell.allCountries ? cell.markerPreference : cell.active);
-  status(data.countries.length > 1 ? "" : "Mới có 1 Country: thêm ở GB Submit → Configuration → Country.");
+  status(data.countries.length ? "" : "Social360 chưa có quốc gia để chọn.");
   await saveCell();
-  await initSearch(session.uid);
+  ui.mainBox.hidden = false;
+  try {
+    await initSearch(session.uid);
+  } catch (error) {
+    if (error.expired) throw error;
+    $("aiSearch").disabled = $("recheck").disabled = $("pageLimit").disabled = true;
+    $("accountWarning").textContent = "Chưa thể bật tìm tự động. " + error.message;
+    $("protection").classList.add("warning");
+  }
 }
 
 function showLogin() {
   suggestionOwner = null;
+  ui.keyword.value = "";
+  delete ui.keyword.dataset.history;
+  $("historyStatus").textContent = "";
+  renderHistory();
   resetSuggestions();
   ui.mainBox.hidden = true;
   ui.loginBox.hidden = false;
@@ -261,6 +348,8 @@ ui.loginForm.addEventListener("submit", async (event) => {
     ui.password.value = "";
     await showMain(session);
   } catch (error) {
+    if (error.expired) showLogin();
+    else if (suggestionOwner) $("retrySession").hidden = false;
     status(error.message, true);
   } finally {
     ui.loginButton.disabled = false;
@@ -273,24 +362,35 @@ ui.logout.addEventListener("click", async () => {
   showLogin();
 });
 
-ui.country.addEventListener("change", saveCell);
+ui.country.addEventListener("change", () => {
+  if (ui.keyword.value === ui.keyword.dataset.history) ui.keyword.dataset.auto = "1";
+  saveCell();
+});
 ui.industry.addEventListener("change", () => { ui.keyword.dataset.auto = "1"; saveCell(); });
 ui.sector.addEventListener("change", () => { fillIndustries(ui.industry.value); ui.keyword.dataset.auto = "1"; saveCell(); });
 ui.active.addEventListener("change", saveCell);
-ui.keyword.addEventListener("input", () => { ui.keyword.dataset.auto = ""; highlightKeyword(); });
+ui.keyword.addEventListener("input", () => { delete ui.keyword.dataset.history; ui.keyword.dataset.auto = ""; highlightKeyword(); });
 ui.searchFacebook.addEventListener("click", () => openSearch("facebook"));
 ui.searchLinkedin.addEventListener("click", () => openSearch("linkedin"));
 
-document.addEventListener("DOMContentLoaded", async () => {
+async function loadSession() {
+  $("retrySession").hidden = true;
+  status("Đang kiểm tra phiên Social360…");
   try {
     const { session } = await send("SESSION");
     if (session) await showMain(session);
-    else showLogin();
+    else {
+      showLogin();
+      status("");
+    }
   } catch (error) {
-    showLogin();
+    if (error.expired) showLogin();
+    else $("retrySession").hidden = false;
     status(error.message, true);
   }
-});
+}
+document.addEventListener("DOMContentLoaded", loadSession);
+$("retrySession").onclick = loadSession;
 
 function setKeyPanel(open) {
   $("keyPanel").hidden = !open;
@@ -302,15 +402,15 @@ function setKeyPanel(open) {
 }
 
 function showKeyState(saved) {
-  $("aiKey").textContent = saved ? "Gemini API key ✓" : "Gemini API key";
+  $("aiKey").textContent = saved ? "Đã lưu khóa Gemini" : "Kết nối Gemini";
   $("keyRemove").hidden = !saved;
-  $("keyInput").placeholder = saved ? "Dán key mới để thay thế" : "Dán key vào đây";
+  $("keyInput").placeholder = saved ? "Dán khóa mới để thay thế" : "Dán khóa vào đây";
 }
 
 async function updateKey(remove) {
   const geminiKey = $("keyInput").value.trim();
   if (!remove && (!geminiKey || /\s/.test(geminiKey))) {
-    $("keyNotice").textContent = "Kiểm tra lại key, không để khoảng trắng bên trong.";
+    $("keyNotice").textContent = "Kiểm tra lại khóa, không để khoảng trắng bên trong.";
     return;
   }
   try {
@@ -318,9 +418,9 @@ async function updateKey(remove) {
     else await chrome.storage.session.set({ geminiKey });
     showKeyState(!remove);
     $("keyInput").value = "";
-    $("keyNotice").textContent = remove ? "Đã xóa key." : "Đã lưu key trong phiên này.";
+    $("keyNotice").textContent = remove ? "Đã xóa khóa." : "Đã lưu khóa trong phiên này.";
   } catch {
-    $("keyNotice").textContent = "Không thể cập nhật key. Vui lòng thử lại.";
+    $("keyNotice").textContent = "Không thể cập nhật khóa. Vui lòng thử lại.";
   }
 }
 
@@ -340,9 +440,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-if (["1.1.1", "1.2.0", "1.2.1", "1.2.2", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.4.0", "1.4.1", "1.4.2", "1.5.0", "1.5.1", "1.5.2"].includes(chrome.runtime.getManifest().version)) {
-  $("updatePanel").hidden = false;
-  $("reloadExtension").onclick = async () => {
+const [major, minor, patch] = chrome.runtime.getManifest().version.split(".").map(Number);
+if (major === 1 && (minor < 6 || (minor === 6 && !patch))) $("updatePanel").hidden = false;
+$("reloadExtension").onclick = async () => {
     try {
       const { aiJob } = await chrome.storage.session.get("aiJob");
       if (aiJob?.countryId === 0 && aiJob.unassigned?.length && !aiJob.running) {
@@ -356,5 +456,4 @@ if (["1.1.1", "1.2.0", "1.2.1", "1.2.2", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.
     } catch {
       $("updatePanel").querySelector("p").textContent = "Chưa sao lưu được nhóm chưa xếp. Hãy thử lại.";
     }
-  };
-}
+};

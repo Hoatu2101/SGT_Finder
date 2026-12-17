@@ -61,14 +61,26 @@ Chọn thư mục gốc chứa manifest.json khi tải tiện ích vào Chrome.
 5. Bấm **Chặn** hoặc dán link vào **Blacklist**. Chọn **Gỡ** để cho phép lại. Danh sách dùng chung cho các tài khoản trên cùng hồ sơ Chrome, chỉ áp dụng cho tìm kiếm AI. Không đồng bộ lên Odoo. Toàn bộ danh sách được lọc cục bộ trước bước kiểm chứng và khi lưu. Link tên và ID của cùng một nhóm vẫn có thể khác nhau.
 
 
+## Bảo vệ tài khoản Facebook
+
+Tiện ích giới hạn số trang Facebook tự mở trong một phiên Chrome. Mặc định là 30 trang, gồm cả tìm kiếm và Giới thiệu. Bạn có thể chọn 10, 30, 50 hoặc 100 trang trong **Tùy chọn nâng cao**. Mỗi lần chuẩn bị mở trang sẽ dùng một lượt, kể cả khi trang không tải được. Đổi quốc gia hoặc đăng xuất Social360 không đặt lại bộ đếm. Khi hết lượt, tiện ích chỉ xử lý dữ liệu đã đọc. Đây là giới hạn do tiện ích đặt ra, không bảo đảm tài khoản sẽ không bị hạn chế.
+
+Khi nhận ra yêu cầu đăng nhập, xác minh hoặc cảnh báo hạn chế trên thẻ do tiện ích mở, tiện ích dừng tìm. Hãy kiểm tra trực tiếp trên Facebook. Chỉ bấm **Tôi đã kiểm tra Facebook** khi đã xử lý xong. Nút này chỉ gỡ cảnh báo trong tiện ích. Tiện ích không tự đăng nhập, xác minh hoặc tham gia nhóm. Việc nhận diện dựa vào địa chỉ trang và một số thông báo tiếng Việt, tiếng Anh nên có thể bỏ sót.
+
+Bấm **Tạm dừng** để lưu các bước hoàn tất trong bộ nhớ phiên. **Tiếp tục** sử dụng lại dữ liệu của lượt cũ, kể cả khi bạn đã đổi lựa chọn trong cửa sổ tiện ích. Các bước đang dở có thể chạy lại và phát sinh phí Gemini. **Dừng tìm**, đăng xuất Social360 hoặc kết thúc phiên Chrome sẽ xóa dữ liệu tạm dừng.
+
+Khi bật dùng kết quả đã lưu, tối đa 12 trang kết quả gần đây được giữ trong bộ nhớ phiên để tái sử dụng trong 10 phút với cùng tài khoản, từ khóa và số lượng yêu cầu không lớn hơn lần trước. Nếu cần xem dữ liệu mới, hãy tắt tùy chọn này.
+
 ## Lọc quốc gia khi tìm bằng Gemini
 
-Với Việt Nam, extension tìm theo cụm từ tiếng Việt không kèm tên nước. Địa danh trong tên hoặc trên thẻ nhóm giúp xác nhận thị trường. Nhóm khớp ngành nhưng thiếu địa danh có thể hiện ở trạng thái Chờ xác nhận, cần xác nhận trước khi lưu. Nút Xét lại nhóm thiếu địa danh dùng tên nhóm đã lưu của ô hiện tại. Các thị trường khác vẫn yêu cầu địa danh trong tên nhóm. Nhóm chưa rõ địa điểm có thể bị bỏ sót. Nhóm có địa danh nước khác hoặc được AI xác nhận sai thị trường tự vào Blacklist theo quốc gia đang tìm, áp dụng cho mọi ngành. Mở Blacklist để xem lý do và gỡ từng mục. Nhóm chưa rõ địa điểm, sai ngành hoặc không đạt kiểm chứng nằm trong Blacklist với nhãn Cần kiểm tra, chỉ áp dụng cho ô đang tìm. Bấm liên kết dưới kết quả để xem đúng lượt vừa tìm, chép link hoặc gỡ từng mục. Chặn thủ công áp dụng toàn bộ quốc gia. Đổi quốc gia sẽ ẩn kết quả của nước cũ.
+**Từ khóa đã dùng thành công**. Mỗi nhóm mới lưu thành công từ kết quả tìm kiếm có thông tin truy vấn sẽ cộng một lượt cho cụm từ tìm ra nhóm đó. Nhóm trùng không được tính. Tiện ích giữ tối đa 300 cụm từ gần đây cho mỗi tài khoản trong hồ sơ Chrome. Khi chọn một nước và ngành, bạn có thể bấm một trong bốn cụm từ có nhiều lượt lưu nhất để tìm lại. Nếu các cụm từ này xuất hiện trong danh sách truy vấn mới, tiện ích ưu tiên chúng. Vào **Tùy chọn nâng cao** để xóa lịch sử. Dữ liệu này không đồng bộ giữa các máy.
+
+Với Việt Nam, extension tìm theo cụm từ tiếng Việt không kèm tên nước. Địa danh trong tên hoặc trên thẻ nhóm giúp xác nhận thị trường. Nhóm khớp ngành nhưng thiếu địa danh có thể hiện ở trạng thái Chờ xác nhận, cần xác nhận trước khi lưu. Nút Xét lại nhóm thiếu địa danh dùng tên nhóm đã lưu của ô hiện tại. Với thị trường nước ngoài, Gemini được yêu cầu tạo cụm từ bằng tiếng địa phương theo ngành, cách gọi của người mua bán và địa danh. Địa danh có thể nằm trong tên hoặc trên thẻ nhóm. Riêng ngôn ngữ không đủ để xác nhận quốc gia. Nhóm có địa danh nước khác hoặc được AI xác nhận sai thị trường tự vào Blacklist theo quốc gia đang tìm, áp dụng cho mọi ngành. Mở Blacklist để xem lý do và gỡ từng mục. Nhóm chưa rõ địa điểm, sai ngành hoặc không đạt kiểm chứng nằm trong Blacklist với nhãn Cần kiểm tra, chỉ áp dụng cho ô đang tìm. Bấm liên kết dưới kết quả để xem đúng lượt vừa tìm, chép link hoặc gỡ từng mục. Chặn thủ công áp dụng toàn bộ quốc gia. Đổi quốc gia sẽ ẩn kết quả của nước cũ.
 
 
 ## Lưu hàng loạt
 
-Kiểm tra ngành của từng nhóm rồi bấm **Xác nhận và lưu tất cả vào Odoo** một lần trong popup. Thao tác này xác nhận cả những nhóm đang chờ duyệt quốc gia Việt Nam. Nhóm bị chặn và nhóm đã có trong ô không được tạo lại. Nếu có lỗi, xem lý do dưới nhóm rồi dùng lại nút lưu để thử các mục còn lại.
+Kiểm tra ngành của từng nhóm rồi bấm **Xác nhận và lưu tất cả vào Odoo** một lần trong popup. Các nhóm đang chờ xác nhận quốc gia được bỏ qua khi lưu hàng loạt. Kiểm tra và xác nhận riêng từng nhóm. Nhóm bị chặn và nhóm đã có trong ô không được tạo lại. Nếu có lỗi, xem lý do dưới nhóm rồi dùng lại nút lưu để thử các mục còn lại.
 
 
 ## Tất cả quốc gia
@@ -99,6 +111,10 @@ Mỗi lượt chạy tối đa hai truy vấn Facebook cùng lúc. Tìm theo t�
 
 Cache cục bộ lưu tối đa 750 mục theo tài khoản Social360. Từ khóa dùng lại trong 7 ngày. Địa danh từ Giới thiệu và phân loại đã được xác minh dùng lại trong 24 giờ khi thông tin nhận dạng còn khớp. Không lưu API key hoặc nội dung đầy đủ của mục Giới thiệu trong cache. Bỏ chọn Dùng lại từ khóa và nhóm đã xác minh để tìm mới. Nếu cần kiểm tra số đo, xem tổng thời gian và bốn giai đoạn trong popup.
 
-### Tận dụng Blacklist khi tìm nhóm
+### Ưu tiên dữ liệu có sẵn
+
+Trong **Tùy chọn nâng cao**, bật **Ưu tiên dữ liệu có sẵn** để đối chiếu nhóm đã xác minh còn hạn trong 24 giờ với các mục bị loại tự động. Tiện ích kiểm tra trùng trên Social360 trước khi gửi ứng viên cho Gemini. Khi tài khoản, quốc gia, ngành, từ khóa, mô hình và dữ liệu nhận dạng khớp, tiện ích có thể dùng lại kết quả xác minh.
+
+Trong bước đối chiếu, tiện ích không mở Facebook để tra cứu nhóm thiếu địa danh. Nhóm đó vẫn được giữ để xem xét sau. Nếu chỉ thiếu một phần, tiện ích tìm bù lần lượt và giảm số lượng yêu cầu theo số nhóm có địa danh đã tìm thấy. Số nhóm cuối cùng có thể thấp hơn mục tiêu sau khi lọc trùng và kiểm chứng.
 
 Khi bật cache, tiện ích xét trước nhóm bị loại ở lượt tìm khác dựa trên ngành và địa danh. Nhóm chặn thủ công, bị chặn ở ô đích hoặc đã có trên Odoo trong cùng ô sẽ bị bỏ qua. Gemini kiểm tra ngành, từ khóa và thị trường khi chưa có kết quả xác minh còn hạn. Chỉ tìm thêm trên Facebook khi thiếu nhóm. Kết quả vẫn cần người dùng xác nhận để lưu Odoo. Có thể tìm một quốc gia hoặc tất cả. Mục cần kiểm tra chỉ được gỡ khỏi ô đích khi đã xác minh đạt. Các ứng viên chưa có cache được kiểm tra theo lô 20 đến khi đủ nhóm hoặc hết ứng viên.

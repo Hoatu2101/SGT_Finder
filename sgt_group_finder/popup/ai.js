@@ -18,7 +18,7 @@ async function renderBlocks() {
   const reviews = selected?.code?.toUpperCase() === "VN" ? await titleOnlyReviews(countryId, Number(ui.industry.value)) : [];
   $("recheck").hidden = !reviews.length;
   $("recheck").textContent = "Xét lại nhóm thiếu địa danh (" + reviews.length + ")";
-  $("aiBlacklist").textContent = "Blacklist (" + (manual.length + automatic.length) + ")";
+  $("aiBlacklist").textContent = "Nhóm bị chặn (" + (manual.length + automatic.length) + ")";
   $("list").replaceChildren();
   $("allBlocks").hidden = !filterBatch;
   const count = automatic.filter(e => e.batch === filterBatch).length;
@@ -70,6 +70,7 @@ $("blockForm").onsubmit = event => {
   changeBlock(FeGroupUrl.facebookGroup($("link").value.trim()), true);
 };
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && changes.fbProtection?.newValue) showProtection(changes.fbProtection.newValue);
   if (area === "local" && (changes.feBlacklist || changes.feCountryBlocks)) renderBlocks();
   if (area === "session" && changes.aiBulk) {
     bulkState = changes.aiBulk.newValue;
@@ -79,6 +80,27 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 let currentJob, bulkState, submitting = false;
+let protection;
+function showProtection(state) {
+  protection = state;
+  const exhausted = state.used >= state.limit;
+  $("pageLimit").value = String(state.limit);
+  $("pageCount").textContent = "Đã dùng " + state.used + "/" + state.limit + " trang tự động trong phiên Chrome này.";
+  $("protection").classList.toggle("warning", Boolean(state.warning || exhausted));
+  $("accountWarning").textContent = state.warning
+    ? state.warning + " Đã ngừng mở trang. Hãy kiểm tra tài khoản trực tiếp trên Facebook."
+    : exhausted ? "Đã đạt giới hạn. Tiện ích sẽ không mở thêm trang tự động." : "";
+  $("acknowledge").hidden = !state.warning;
+}
+$("pageLimit").onchange = async () => {
+  try { showProtection(await send("AI_PROTECTION", {limit:Number($("pageLimit").value)})); }
+  catch (error) { if (protection) showProtection(protection); note(error.message); }
+};
+$("acknowledge").onclick = async () => {
+  if (!confirm("Bạn đã kiểm tra Facebook và tài khoản không còn bị yêu cầu xác minh hoặc hạn chế truy cập?")) return;
+  try { showProtection(await send("AI_PROTECTION", {acknowledge:true})); }
+  catch (error) { note(error.message); }
+};
 const controls = [];
 let selectedCountry = 0;
 
@@ -117,7 +139,7 @@ function filterResults() {
 
 
 function remaining() {
-  return controls.filter(c => !c.row.hidden && !c.done);
+  return controls.filter(c => !c.row.hidden && !c.done && !c.pending);
 }
 
 function updateBulk() {
@@ -136,13 +158,13 @@ function updateBulk() {
     c.block.disabled = busy || c.saving;
   }
   const rows = remaining();
-  const count = rows.filter(c => c.pending).length;
+  const count = controls.filter(c => !c.row.hidden && !c.done && c.pending).length;
   $("bulkBox").hidden = !controls.length;
   const destination = currentJob?.countryId === 0 ?
     data.countries.find(c => c.id === selectedCountry)?.name || "Tất cả quốc gia" : currentJob?.country;
   for (const button of $("resultCountry").children) button.disabled = busy;
-  $("bulkHint").textContent = rows.length ? destination + " · " + rows.length +
-    " nhóm, theo ngành chọn bên dưới." + (count ? " Bấm lưu cũng xác nhận " + count + " nhóm chờ duyệt thuộc Việt Nam." : "") : "";
+  $("bulkHint").textContent = (rows.length ? destination + " · " + rows.length + " nhóm có thể lưu." : "") +
+    (count ? " Có " + count + " nhóm cần xác nhận quốc gia riêng." : "");
   $("saveAll").hidden = !rows.length && !busy;
   $("saveAll").disabled = busy || controls.some(c => c.saving);
   const filtered = currentJob?.countryId === 0 && selectedCountry;
@@ -204,10 +226,10 @@ function showResult(item, verdict, countryId) {
   const save = element("button", pending ? "Xác nhận quốc gia" : "Lưu vào Social360", actions);
   save.className = "primary";
   save.onclick = async () => {
-    if (!select.value || blocked.has(item.url)) return note("Kiểm tra ngành và Blacklist.");
+    if (!select.value || blocked.has(item.url)) return note("Kiểm tra ngành và danh sách chặn.");
     if ((!approved || Number(select.value) !== target.id) && save.dataset.confirm !== select.value) {
       save.dataset.confirm = select.value;
-      save.textContent = pending ? "Đúng thị trường Việt Nam, lưu nhóm" : "Đã kiểm tra, xác nhận lưu";
+      save.textContent = pending ? "Đúng thị trường " + destination.name + ", lưu nhóm" : "Đã kiểm tra, xác nhận lưu";
       return;
     }
     control.saving = true;
@@ -340,15 +362,28 @@ $("assignCountries").onclick = async () => {
 
 function modeHint() {
   const mode = $("searchMode").value;
-  $("modeHint").textContent = mode === "fast" ? "Tối đa 2 truy vấn, đọc thêm 4 trang Giới thiệu."
-    : mode === "deep" ? "Tối đa 6 truy vấn, đọc thêm 50 trang Giới thiệu."
-    : "Tối đa 4 truy vấn, đọc thêm 30 trang Giới thiệu.";
+  $("modeHint").textContent = mode === "fast" ? "Tối đa 2 lượt tìm, đọc thêm 4 trang Giới thiệu."
+    : mode === "deep" ? "Tối đa 6 lượt tìm, đọc thêm 50 trang Giới thiệu."
+    : "Tối đa 4 lượt tìm, đọc thêm 30 trang Giới thiệu.";
 }
 $("searchMode").onchange = modeHint;
 modeHint();
-let elapsedTimer;
+let elapsedTimer, statusTimer;
+async function checkRunningJob(job) {
+  try {
+    const state = await send("AI_STATUS", {uid, batch:job.batch});
+    if (!state.running && currentJob === job) {
+      const {aiJob} = await chrome.storage.session.get("aiJob");
+      if (currentJob === job) renderJob(aiJob);
+    }
+  } catch (error) {
+    if (currentJob === job) note(error.message);
+  }
+}
 function renderPerformance(job) {
   if (elapsedTimer) clearInterval(elapsedTimer);
+  if (statusTimer) clearInterval(statusTimer);
+  if (job?.running && typeof setInterval === "function") statusTimer = setInterval(() => checkRunningJob(job), 15000);
   const stats = job?.stats;
   $("metrics").hidden = !stats;
   $("livePreview").hidden = !job?.running || !job.preview?.length;
@@ -357,13 +392,14 @@ function renderPerformance(job) {
   const seconds = ms => (ms / 1000).toFixed(1) + "s";
   const tick = () => {
     $("elapsed").textContent = seconds(job.running ? Date.now() - job.batch : stats.elapsed)
-      + " · " + stats.calls + " lần gọi Gemini · " + stats.hits + " nhóm từ cache";
+      + " · " + stats.calls + " lần gọi Gemini · " + stats.hits + " nhóm từ kết quả đã lưu";
   };
   tick();
   if (job.running && typeof setInterval === "function") elapsedTimer = setInterval(tick,1000);
-  $("metricsLine").textContent = stats.searches + " truy vấn Facebook · " + stats.about + " trang Giới thiệu" +
-    (stats.scanned != null ? " · Blacklist đã quét " + stats.scanned + " mục, " + stats.candidates + " ứng viên, dùng " + (stats.reused || 0) + " nhóm" : "") +
-    (stats.keywordHit ? " · Dùng lại từ khóa" : "") + (stats.cacheWriteFailed ? " · Không lưu được cache" : "");
+  $("metricsLine").textContent = stats.searches + " lượt tìm Facebook · " + stats.about + " trang Giới thiệu" +
+    (stats.pagesReused ? " · Dùng lại " + stats.pagesReused + " trang tìm kiếm" : "") +
+    (stats.scanned != null ? " · Đã đối chiếu " + stats.scanned + " mục tự động và " + (stats.saved || 0) + " nhóm đã xác minh. Dùng lại " + (stats.reused || 0) + " nhóm" : "") +
+    (stats.keywordHit ? " · Dùng lại từ khóa" : "") + (stats.cacheWriteFailed ? " · Không lưu được kết quả" : "");
   $("phaseTimes").textContent = ["Từ khóa","Tìm và lọc","Phân loại","Kiểm chứng"]
     .map((label,i)=>label + " " + seconds(stats.times[i+1] || 0)).join(" · ");
   if (!$("livePreview").hidden) {
@@ -388,12 +424,16 @@ function renderJob(job) {
   $("bulkBox").hidden = true;
   $("results").replaceChildren();
   $("sources").replaceChildren();
-  $("aiSearch").disabled = $("aiSearch").hidden = Boolean(job?.running);
-  $("stop").hidden = !job?.running;
+  const active = Boolean(job?.running || job?.paused);
+  $("aiSearch").disabled = $("aiSearch").hidden = active;
+  $("stop").hidden = $("searchControls").hidden = !active;
+  $("pause").textContent = job?.paused ? "Tiếp tục" : "Tạm dừng";
+  $("pageLimit").disabled = $("acknowledge").disabled = Boolean(job?.running);
   showWait(job);
+  $("recheck").disabled = active;
   $("reviewBatch").hidden = !job?.autoCount;
   if (job?.autoCount) {
-    $("reviewBatch").textContent = "Xem các nhóm đã đưa vào Blacklist (" + job.autoCount + ")";
+    $("reviewBatch").textContent = "Xem các nhóm đã đưa vào danh sách chặn (" + job.autoCount + ")";
     $("reviewBatch").onclick = () => openBlacklist(job.batch);
   }
   note(job ? [job.country, job.industry, job.text].join(" · ") : "");
@@ -418,6 +458,7 @@ function renderJob(job) {
 
 async function initSearch(userId) {
   uid = userId;
+  showProtection(await send("AI_PROTECTION"));
   await renderBlocks();
   industries = data.industries;
   const { pendingUpgrade } = await chrome.storage.local.get("pendingUpgrade");
@@ -440,7 +481,7 @@ async function initSearch(userId) {
     modeHint();
   }
   if (aiJob?.uid === uid && aiJob.model) $("aiModel").value = aiJob.model;
-  if (aiJob?.running && !(await send("AI_STATUS")).running) {
+  if (aiJob?.running && aiJob.uid === uid && !(await send("AI_STATUS", {uid,batch:aiJob.batch})).running) {
     const latest = (await chrome.storage.session.get("aiJob")).aiJob;
     if (latest?.running) {
       latest.running = false;
@@ -457,14 +498,33 @@ ui.country.addEventListener("change", async () => {
   await renderBlocks();
   renderJob((await chrome.storage.session.get("aiJob")).aiJob);
 });
-$("stop").onclick = () => send("AI_STOP").catch(error => note(error.message));
+$("stop").onclick = async () => {
+  const batch = currentJob?.batch;
+  if (!batch) return;
+  $("stop").disabled = $("pause").disabled = true;
+  $("stop").textContent = "Đang dừng…";
+  try {
+    const {job} = await send("AI_STOP", {uid, batch});
+    const latest = job || (await chrome.storage.session.get("aiJob")).aiJob;
+    if (currentJob?.batch === batch) renderJob(latest);
+    if (latest?.batch === batch && latest.running) await checkRunningJob(latest);
+  } catch (error) {
+    note("Chưa dừng được. " + error.message);
+  } finally {
+    $("stop").disabled = $("pause").disabled = false;
+    $("stop").textContent = "Dừng tìm";
+  }
+};
+$("pause").onclick = () => send(currentJob?.paused ? "AI_RESUME" : "AI_PAUSE", {uid})
+  .catch(error => note(error.message));
 $("aiSearch").onclick = () => startSearch(false);
 $("recheck").onclick = () => startSearch(true);
 async function startSearch(recheck) {
   if (!ui.country.value || !ui.industry.value) return note("Chọn quốc gia và ngành trước.");
   if (!(await chrome.storage.session.get("geminiKey")).geminiKey) {
     if ($("keyPanel").hidden) setKeyPanel(true);
-    $("keyNotice").textContent = "Lưu key trước khi tìm nhóm.";
+    else $("keyInput").focus();
+    $("keyNotice").textContent = "Hãy lưu khóa Gemini để tìm tự động.";
     return;
   }
   $("recheck").disabled = $("aiSearch").disabled = true;

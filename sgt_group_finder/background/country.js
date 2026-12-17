@@ -12,7 +12,7 @@ const marketAliases = {
   CN: ["China", "Trung Quốc", "Shenzhen"],
   PH: ["Philippines", "Manila"],
   SG: ["Singapore"],
-  TH: ["Thailand", "Bangkok", "Thái Lan"]
+  TH: ["Thailand", "Bangkok", "Thái Lan", "ประเทศไทย", "กรุงเทพ", "กรุงเทพมหานคร", "เชียงใหม่", "Chiang Mai"]
 };
 
 function placeText(value) {
@@ -29,10 +29,13 @@ function targetMarket(code, name, otherCountries = []) {
   if (code === "UK") code = "GB";
   const names = new Set(marketAliases[code] || []);
   if (name && name.toUpperCase() !== code) names.add(name);
+  let localName = "";
   if (/^[A-Z]{2}$/.test(code)) {
-    for (const lang of ["en", "vi"]) {
+    const language = new Intl.Locale("und-" + code).maximize().language;
+    for (const lang of new Set(["en", "vi", language])) {
       const label = new Intl.DisplayNames([lang], { type: "region", fallback: "none" }).of(code);
       if (label) names.add(label);
+      if (lang === language) localName = label || "";
     }
   }
   const label = [...names][0];
@@ -60,7 +63,7 @@ function targetMarket(code, name, otherCountries = []) {
     query(term) {
       if (code === "VN") return term.replace(/(^|\s)(việt nam|viet nam|vietnam|vn)(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim().slice(0,120);
       const topic = term.trim().slice(0, 120);
-      return placeText(topic).includes(placeText(label)) ? topic : topic + " " + label;
+      return [...names].some(alias => placeText(topic).includes(placeText(alias))) ? topic : topic + " " + (localName || label);
     },
     evidence(title) {
       const text = placeText(title);
@@ -72,7 +75,7 @@ function targetMarket(code, name, otherCountries = []) {
 }
 
 function cardEvidence(market, item) {
-  return market.evidence(item.name) || ((market.code === "VN" || item.fromBlacklist) && !market.conflicts(item.name)
+  return market.evidence(item.name) || (!market.conflicts(item.name)
     ? market.evidence(item.locationHint) : "");
 }
 
@@ -89,7 +92,7 @@ function checkedGroup(job, uid, country, url, confirmed = false) {
   }
   if (job.countryId !== country.id) return null;
   const market = targetMarket(country.code, country.name);
-  if (confirmed === true && market.code === "VN" && result?.verdict?.status === "confirmCountry" &&
+  if (confirmed === true && result?.verdict?.status === "confirmCountry" &&
       !market.conflicts(result.item.name)) return result.item;
   if (result?.verdict?.status !== "approved" || result.verdict.countryMatch !== true) return null;
   const evidence = cardEvidence(market, result.item);

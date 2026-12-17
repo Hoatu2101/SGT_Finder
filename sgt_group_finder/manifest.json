@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SGT Frontier Group Finder",
-  "version": "1.5.3",
+  "version": "1.6.1",
   "description": "Đi tìm group Facebook / LinkedIn và thêm vào ô của ma trận Frontier Expansion (Social360). Chống trùng link trong cùng 1 ô.",
   "author": "Saigon Trade",
   "permissions": ["storage"],
