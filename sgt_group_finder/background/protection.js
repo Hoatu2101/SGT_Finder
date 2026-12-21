@@ -1,7 +1,7 @@
 "use strict";
 
 const pageBudget = 30;
-const restDuration = 10 * 60 * 1000;
+const windowDuration = 10 * 60 * 1000;
 const facebookWarnings = {
   login: "Facebook yêu cầu đăng nhập.",
   checkpoint: "Facebook yêu cầu xác minh tài khoản.",
@@ -13,16 +13,16 @@ function changeProtection(update) {
     const {fbProtection: saved = {}} = await chrome.storage.local.get("fbProtection");
     const now = Date.now();
     const state = {used: Math.min(saved.used || 0, pageBudget), limit:pageBudget,
-      restUntil:saved.restUntil || 0, warning:saved.warning || ""};
+      resetAt:saved.resetAt || saved.restUntil || 0, warning:saved.warning || ""};
     // Carry over today's usage once when upgrading from the daily counter.
     if (saved.day && saved.day !== new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Ho_Chi_Minh"}).format(now)) state.used = 0;
-    if (state.restUntil && state.restUntil <= now) {
+    if (state.resetAt && state.resetAt <= now) {
       state.used = 0;
-      state.restUntil = 0;
+      state.resetAt = 0;
     }
     update?.(state);
-    if (state.used >= pageBudget && !state.restUntil) state.restUntil = now + restDuration;
-    if (update || saved.day || saved.restUntil !== undefined && saved.restUntil !== state.restUntil) {
+    if (state.used && !state.resetAt) state.resetAt = now + windowDuration;
+    if (update || saved.day || saved.restUntil !== undefined || (saved.resetAt || 0) !== state.resetAt) {
       await chrome.storage.local.set({ fbProtection: state });
     }
     return state;
@@ -41,7 +41,7 @@ async function openFacebookPage(url, signal) {
   await changeProtection(state => {
     signal.throwIfAborted();
     checkAccount(state);
-    if (state.used >= state.limit) throw new Error("Đã hết lượt mở trang. Đang nghỉ 10 phút.", {cause:"pageLimit"});
+    if (state.used >= state.limit) throw new Error("Đã hết lượt mở trang. Hãy chờ đến khi bộ đếm đặt lại.", {cause:"pageLimit"});
     state.used++;
   });
   signal.throwIfAborted();

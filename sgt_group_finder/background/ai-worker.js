@@ -18,6 +18,10 @@ let aiController;
 async function runSearch(input, entries = []) {
   const { uid, countryId, industryId, country, countryCode, countryName, otherCountries, keywordContext, suggested = [], mode = "balanced", recheck = false, industry, keyword, industries, model = DEFAULT_MODEL } = input;
   let { limit } = input;
+  const { minMembers, maxMembers } = recheck ? {} : input;
+  if ([minMembers,maxMembers].some(n => n != null && (!Number.isSafeInteger(n) || n < 1)) || minMembers > maxMembers) {
+    throw new Error("Khoảng số thành viên không hợp lệ.");
+  }
   if (aiController) throw new Error("Đang có lượt tìm kiếm.");
   const protection = await protectionState();
   checkAccount(protection);
@@ -52,9 +56,9 @@ async function runSearch(input, entries = []) {
   };
   const context = JSON.stringify({ country: market.label, industryId, keyword, industries });
   const items = new Map();
-  const signature = JSON.stringify([uid, countryId, industryId, keyword, limit, recheck, mode, useCache]);
+  const signature = JSON.stringify([uid, countryId, industryId, keyword, limit, recheck, mode, useCache, minMembers, maxMembers]);
   const resume = previous?.resume === signature && previous.unverified?.length;
-  const job = { uid, countryId, country, industry, model, batch, mode, useCache, savedOnly, cachePreference:input.useCache !== false };
+  const job = { minMembers, maxMembers, uid, countryId, country, industry, model, batch, mode, useCache, savedOnly, cachePreference:input.useCache !== false };
   const tools = await searchTools(job, mode, useCache && !recheck, industryId, keyword, industries).catch(() =>
     searchTools(job, mode, false, industryId, keyword, industries));
   // Replay completed work after a pause, even if Chrome restarted the service worker.
@@ -135,6 +139,10 @@ async function runSearch(input, entries = []) {
     await tools.flush();
     if (controller.stopped) return;
     measure();
+    const count = verified.filter(v => v.status === "approved").length;
+    if (count < limit && !recheck && !text.includes(count + "/" + limit)) {
+      text = "Đạt " + count + "/" + limit + " nhóm. " + text;
+    }
     delete job.preview;
     return chrome.storage.session.set({ aiJob: {
     ...job, autoCount, text, running: false, unverified: job.resume ? [...items.values()] : [],
@@ -142,33 +150,32 @@ async function runSearch(input, entries = []) {
   } });
   };
   const examined = new Set();
-  async function verify(reuse, limit) {
+  async function verify(reuse, limit, pool = items) {
     const cached = [];
-    if (items.size) {
-      const known = await existingGroups(countryId, [...items.keys()], signal);
+    if (pool.size) {
+      const known = await existingGroups(countryId, [...pool.keys()], signal);
       signal.throwIfAborted();
       const exclusions = await readBlocks(countryId, industryId);
       blocked = reuse ? hardBlocks(exclusions,countryId) : exclusions.urls;
       const retryable = new Set((await titleOnlyReviews(countryId, industryId)).map(e => e.url));
-      for (const [url, item] of items) {
+      for (const [url, item] of pool) {
         const hit = tools.verdict(item);
         const targetId = reuse ? industryId : hit?.industryId || Number(item.industryId) || industryId;
-        if ((blocked.has(url) && !retryable.has(url)) || known.some(r => r.url === url && r.industry_id?.[0] === targetId)) items.delete(url);
+        if ((blocked.has(url) && !retryable.has(url)) || known.some(r => r.url === url && r.industry_id?.[0] === targetId)) { pool.delete(url); items.delete(url); }
         else if (hit && (!reuse || (hit.industryId === industryId && (item.exact || hit.keywordChecked) && hit.place === cardEvidence(market,item)))) { tools.stats.hits++; cached.push(hit); }
       }
     }
-    if (!items.size) return [];
+    if (!pool.size) return [];
     const ready = new Set(cached.map(v=>v.url));
-    const fresh = [...items.values()].filter(r => !ready.has(r.url))
-      .sort((a,b) => Number(Boolean(cardEvidence(market,b))) - Number(Boolean(cardEvidence(market,a))))
-      .slice(0, reuse ? items.size : vietnam ? Math.min(50, limit * 3) : limit);
+    const fresh = [...pool.values()].filter(r => !ready.has(r.url))
+      .sort((a,b) => Number(Boolean(cardEvidence(market,b))) - Number(Boolean(cardEvidence(market,a))));
     const shownCache = cached.slice(0,limit);
     if (!fresh.length || shownCache.length >= limit)
       return shownCache;
     const verified = [];
     verified.push(...shownCache);
     if (!reuse) kept.push(...shownCache);
-    for (let offset=0; offset<fresh.length && verified.length<limit; offset+=20) {
+    for (let offset=0; offset<fresh.length && verified.filter(v=>v.status === "approved").length<limit; offset+=20) {
       const candidates = fresh.slice(offset,offset+20);
       if (reuse) {
         tools.stats.checked = (tools.stats.checked || 0) + candidates.length;
@@ -267,6 +274,7 @@ async function runSearch(input, entries = []) {
         setStage(1);
       }
     }
+    const verified = [...reused];
     if (resume) {
       for (const item of previous.unverified) if ((!blocked.has(item.url) || retryLinks.has(item.url)) && !market.conflicts(item.name)) items.set(item.url, item);
     } else if (recheck) {
@@ -289,7 +297,7 @@ async function runSearch(input, entries = []) {
       const queries = KeywordHistory.rank(candidates, history, selected).slice(0, tools.queries);
       if (!queries.length) throw new Error("Từ khóa không phù hợp với " + market.label + ". Hãy thử từ khóa khác.");
       await progress("2/4 · Đã có " + reused.length + " nhóm. Tìm thêm " + (limit - reused.length) + " nhóm trên Facebook…");
-      const needed = () => limit - reused.length - [...items.values()].filter(item => cardEvidence(market,item)).length;
+      const needed = () => limit - verified.filter(v => v.status === "approved").length;
       await searchWaves(queries, reused.length ? 1 : 2, signal, q => tools.collect(q,signal,needed()), async rows => {
         const wrong = [];
         for (const { cardText, ...row } of rows) {
@@ -310,9 +318,15 @@ async function runSearch(input, entries = []) {
         if (wrong.length) await saveMismatches(wrong);
         jobPreview(job, items.values());
         await progress("2/4 · Đã tìm thấy " + items.size + " nhóm trước khi kiểm tra trùng.");
-      }, () => needed() <= 0);
+      }, () => needed() <= 0, async () => {
+        const pool = new Map([...items].filter(([url]) => !examined.has(url)));
+        for (const url of pool.keys()) examined.add(url);
+        verified.push(...await verify(false, needed(), pool));
+        setStage(2);
+        if (needed() > 0) await progress("2/4 · Đã đạt " + (limit - needed()) + "/" + limit + " nhóm.");
+      });
     }
-    const verified = [...reused, ...await verify(false, limit - reused.length)];
+    if (resume || recheck) verified.push(...await verify(false, limit));
     for (const row of reusedRows) items.set(row.url,row);
     if (!items.size) return await finish(excluded.size ? "Đã bỏ qua " + excluded.size + " nhóm sai hoặc chưa rõ quốc gia. Không có nhóm mới phù hợp với " + market.label + "." : "Không có nhóm mới phù hợp. Thử từ khóa khác hoặc kiểm tra Blacklist.");
     const approved = verified.filter(v => v.status === "approved");

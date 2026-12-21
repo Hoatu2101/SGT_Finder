@@ -158,24 +158,26 @@ function reuseFixture() {
   return {env,store,calls,input,url};
 }
 
-test("the 30th page starts ten minutes of rest across midnight and browser restart", async () => {
+test("the first page starts the ten-minute window across midnight and browser restart", async () => {
   const {env,store} = fixture();
   env.now = Date.parse("2026-12-17T16:59:59Z");
   vm.runInContext("Date.now = () => now",env);
   env.chrome.tabs = {create: async () => ({id:1})};
   const open = () => env.openFacebookPage("https://www.facebook.com/search/groups/",new AbortController().signal);
   for (let n=0;n<29;n++) await open();
-  assert.equal(store.fbProtection.restUntil,0);
+  const deadline = env.now + 600000;
+  assert.equal(store.fbProtection.resetAt,deadline);
+  env.now += 480000;
   await open();
-  assert.equal(store.fbProtection.restUntil,env.now+600000);
+  assert.equal(store.fbProtection.resetAt,deadline);
   env.chrome.storage.session = {get:async () => ({})};
-  env.now += 599999;
+  env.now = deadline - 1;
   await assert.rejects(open(),/hết lượt/);
   await env.changeProtection(state => {state.warning="checkpoint";});
   env.now++;
   const state = await env.protectionState();
   assert.equal(state.used,0);
-  assert.equal(state.restUntil,0);
+  assert.equal(state.resetAt,0);
   assert.equal(state.limit,30);
   assert.equal(state.warning,"checkpoint");
   assert.throws(()=>env.checkAccount(state),/checkpoint/);
@@ -250,4 +252,83 @@ test("foreign market uses card location and requires confirmation for missing ev
   assert.equal(env.checkedGroup(job,1,country,"b"), null);
   assert.equal(env.checkedGroup(job,1,country,"b",true).url, "b");
   assert.equal(env.checkedGroup(job,1,country,"c",true), null);
+});
+for (const countryId of [2,0]) {
+  test("fill 15 approved groups after filtering, country " + countryId, async () => {
+    const {env,store,input,url} = reuseFixture();
+    let calls = 0;
+    const rows = Array.from({length:18}, (_,i) => ({
+      url:url("group"+i), name:"Bangkok chips " + i
+    }));
+    env.collectFacebook = async () => {
+      calls++;
+      if (calls === 1) return rows.slice(0,15);
+      if (calls === 2) return [];
+      return [rows[0], ...rows.slice(15)];
+    };
+    env.gemini = async (key,prompt) => {
+      const data = JSON.parse(prompt.includes("Data: ") ? prompt.split("Data: ").pop() : prompt.split("\n").pop());
+      return (data.cards || data).map(({id,name}) => ({
+        id, industryId:3, countryId:2, countryMatch:true,
+        status:/ [012]$/.test(name) ? "rejected" : "approved"
+      }));
+    };
+    await env.runSearch({...input, countryId, limit:15, useCache:false, mode:"balanced",
+      suggested:["Bangkok chips","Bangkok snacks","Bangkok market","Bangkok sellers"]});
+    const results = store.aiJob.results;
+    assert.equal(results.length,15,store.aiJob.text);
+    assert.equal(new Set(results.map(r=>r.item.url)).size,15);
+    assert.ok(results.every(r=>r.verdict.status === "approved"));
+    assert.equal(calls,4);
+  });
+}
+
+for (const countryId of [2,0]) {
+  test("member range applies to fresh and saved groups, country " + countryId, async () => {
+    const {env,store,input,url} = reuseFixture();
+    store.feCountryBlocks = [];
+    env.collectFacebook = async () => [0,999,2001,1000,2000].map(members => ({
+      url:url("size"+members), name:"Bangkok chips", members
+    }));
+    env.gemini = async () => [0,1].map(id => ({id,industryId:3,countryId:2,countryMatch:true,status: "approved"}));
+    const request = {...input,countryId,minMembers:1000,maxMembers:2000};
+    await env.runSearch(request);
+    assert.equal(store.aiJob.results[0]?.item.members,1000,store.aiJob.text);
+    await env.runSearch({...request,minMembers:2000});
+    assert.equal(store.aiJob.results[0]?.item.members,2000,store.aiJob.text);
+    await env.runSearch({...request,maxMembers:9999,minMembers:5000});
+    assert.equal(store.aiJob.results.length,0,store.aiJob.text);
+  });
+}
+
+test("single member bounds and invalid ranges", async () => {
+  const {env,input} = reuseFixture();
+  assert.equal(env.matchesMembers({maxMembers:50},{members:50}),true);
+  assert.equal(env.matchesMembers({maxMembers:50},{}),false);
+  assert.equal(env.matchesMembers({minMembers:50},{members:49}),false);
+  assert.equal(env.matchesMembers({},{}),true);
+  await assert.rejects(env.runSearch({...input,minMembers:200,maxMembers:100}));
+});
+
+test("unused budget resets and the next page starts a new window", async () => {
+  const {env,store} = fixture();
+  env.now = 1000000;
+  vm.runInContext("Date.now = () => now",env);
+  await env.changeProtection(state => {state.used = 7;});
+  env.now += 599999;
+  assert.equal((await env.protectionState()).used,7);
+  env.now++;
+  assert.equal((await env.protectionState()).used,0);
+  assert.equal(store.fbProtection.resetAt,0);
+  env.now += 50000;
+  await env.changeProtection(state => {state.used++;});
+  assert.equal(store.fbProtection.resetAt,env.now + 600000);
+});
+
+test("upgrade preserves an existing cooldown deadline", async () => {
+  const {env,store} = fixture();
+  const deadline = Date.now() + 50000;
+  store.fbProtection = {used:30,restUntil:deadline};
+  assert.equal((await env.protectionState()).resetAt,deadline);
+  assert.equal(store.fbProtection.used,30);
 });

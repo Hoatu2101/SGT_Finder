@@ -88,13 +88,13 @@ function showProtection(state) {
   const counter = "Đã dùng " + state.used + "/" + state.limit + " lượt mở trang Facebook.";
   function tick() {
     $("pageCount").textContent = counter;
-    if (!state.restUntil) return;
-    const remaining = Math.ceil((state.restUntil - Date.now()) / 1000);
+    if (!state.resetAt) return;
+    const remaining = Math.ceil((state.resetAt - Date.now()) / 1000);
     if (remaining <= 0) {
       send("AI_PROTECTION").then(showProtection).catch(error => note(error.message));
       return;
     }
-    $("pageCount").textContent += " Nghỉ còn " + Math.floor(remaining / 60) + ":" + String(remaining % 60).padStart(2,"0");
+    $("pageCount").textContent += " Đặt lại sau " + Math.floor(remaining / 60) + ":" + String(remaining % 60).padStart(2,"0");
     resetTimer = setTimeout(tick, 1000);
   }
   tick();
@@ -487,6 +487,8 @@ async function initSearch(userId) {
   if (bulkState?.running && !(await send("AI_BULK_STATUS")).running) bulkState.running = false;
   if (aiJob?.uid === uid && aiJob.mode) {
     $("searchMode").value = aiJob.mode;
+    $("minMembers").value = aiJob.minMembers ?? "";
+    $("maxMembers").value = aiJob.maxMembers ?? "";
     $("useCache").checked = aiJob.cachePreference ?? (aiJob.useCache !== false);
     modeHint();
   }
@@ -530,6 +532,15 @@ $("pause").onclick = () => send(currentJob?.paused ? "AI_RESUME" : "AI_PAUSE", {
 $("aiSearch").onclick = () => startSearch(false);
 $("recheck").onclick = () => startSearch(true);
 async function startSearch(recheck) {
+  const bounds = {};
+  if (!recheck) {
+    for (const id of ["minMembers", "maxMembers"]) {
+      const field = $(id);
+      if (!field.reportValidity()) return;
+      if (field.value) bounds[id] = Number(field.value);
+    }
+    if (bounds.minMembers > bounds.maxMembers) return note("Số thành viên tối đa phải bằng hoặc lớn hơn mức tối thiểu.");
+  }
   if (!ui.country.value || !ui.industry.value) return note("Chọn quốc gia và ngành trước.");
   if (!(await chrome.storage.session.get("geminiKey")).geminiKey) {
     if ($("keyPanel").hidden) setKeyPanel(true);
@@ -542,8 +553,9 @@ async function startSearch(recheck) {
     const selected = data.countries.find(c => c.id === Number(ui.country.value));
     if ($("suggestMore").disabled && !suggestedWords.length) resetSuggestions();
     await send("AI_START", {
+      ...bounds,
       ...searchKeywords(),
-      savedOnly: Boolean(protection && protection.used >= protection.limit),
+      savedOnly: Boolean(protection && protection.used >= protection.limit && protection.resetAt > Date.now()),
       recheck, mode: $("searchMode").value || "balanced", useCache: $("useCache").checked !== false, countryCode: selected?.code, countryName: selected?.name,
       otherCountries: data.countries.filter(c => c.id !== selected?.id).map(({id,code,name}) => ({id,code,name})),
       uid, model: $("aiModel").value.trim(), countryId: Number(ui.country.value), industryId: Number(ui.industry.value),

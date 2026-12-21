@@ -1,9 +1,11 @@
 // Only close our own inactive search tab while it still shows the requested query.
-async function collectFacebook(query, signal, limit) {
+async function collectFacebook(query, signal, limit, job = {}) {
   signal.throwIfAborted();
   const url = "https://www.facebook.com/search/groups/?q=" + encodeURIComponent(query);
   const { id } = await openFacebookPage(url, signal);
   let owned = true, ready = false;
+  // Leave room for duplicates and cards that fail verification.
+  const target = Math.min(100, limit * 2);
   const rows = new Map();
   try {
     for (let attempt = 0; attempt < 24; attempt++) {
@@ -19,7 +21,9 @@ async function collectFacebook(query, signal, limit) {
         const link = FeGroupUrl.facebookGroup(row.url);
         if (link && row.name) rows.set(link, { ...row, url: link });
       }
-      if (rows.size >= limit || (count && count === rows.size && attempt >= 4)) break;
+      const countMatching = job.minMembers || job.maxMembers
+        ? [...rows.values()].filter(row => matchesMembers(job,row)).length : rows.size;
+      if (countMatching >= target || (count && count === rows.size && attempt >= 4)) break;
     }
     if (!ready) throw new Error("Không đọc được trang tìm kiếm Facebook. Kiểm tra đăng nhập và quyền truy cập facebook.com.");
     return [...rows.values()];

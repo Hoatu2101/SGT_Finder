@@ -90,11 +90,16 @@
           <option value="balanced" selected>Cân bằng</option>
           <option value="deep">Chuyên sâu</option>
         </select></label>
-        <label>Số nhóm tối đa<select id="limit"><option>5</option><option>10</option><option>15</option><option>30</option><option>50</option></select></label>
+        <label>Số nhóm cần tìm<select id="limit"><option>5</option><option>10</option><option>15</option><option>30</option><option>50</option></select></label>
       </div>
+      <div class="row">
+        <label>Thành viên tối thiểu<input id="minMembers" type="number" min="1" step="1" placeholder="Ví dụ 1000"></label>
+        <label>Thành viên tối đa<input id="maxMembers" type="number" min="1" step="1" placeholder="Không giới hạn"></label>
+      </div>
+      <p class="hint">Để trống cả hai ô để tìm mọi nhóm. Khi lọc, chỉ tính nhóm có hiển thị số thành viên.</p>
       <details class="advanced">
       <summary>Tùy chọn nâng cao</summary>
-      <p class="hint">Sau 30 lượt mở trang tìm kiếm hoặc Giới thiệu trên Facebook, tiện ích nghỉ 10 phút.</p>
+      <p class="hint">Bạn có 30 lượt mở trang tìm kiếm hoặc Giới thiệu trên Facebook. Lượt được đặt lại sau 10 phút tính từ lần mở đầu tiên.</p>
       <label class="check" id="cacheChoice"><input type="checkbox" id="useCache" checked> Ưu tiên dữ liệu có sẵn, chỉ tìm thêm khi thiếu nhóm</label>
       <p class="hint">Luôn bỏ qua nhóm bạn đã chặn thủ công. Nhóm từng bị loại ở thị trường khác có thể được xét lại.</p>
       <p class="hint" id="modeHint"></p>

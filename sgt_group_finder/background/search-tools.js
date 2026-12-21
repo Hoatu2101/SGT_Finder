@@ -5,7 +5,7 @@ const SEARCH_MODES = {
   deep: { queries: 6, workers: 3, about: 50 }
 };
 
-async function searchWaves(values, width, signal, task, consume, enough) {
+async function searchWaves(values, width, signal, task, consume, enough, afterWave) {
   for (let i = 0; i < values.length && !enough(); i += width) {
     signal.throwIfAborted();
     const wave = values.slice(i, i + width);
@@ -14,7 +14,13 @@ async function searchWaves(values, width, signal, task, consume, enough) {
     const failure = results.find(r => r.status === "rejected");
     if (failure) throw failure.reason;
     for (const result of results) await consume(result.value);
+    if (afterWave) await afterWave();
   }
+}
+
+function matchesMembers({minMembers,maxMembers}, {members}) {
+  if (!minMembers && !maxMembers) return true;
+  return members > 0 && (!minMembers || members >= minMembers) && (!maxMembers || members <= maxMembers);
 }
 
 async function searchTools(job, mode, useCache, industryId, keyword, industries) {
@@ -58,6 +64,7 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
             !url || FeGroupUrl.facebookGroup(url) !== url || url !== verdict.url || !name) continue;
         const exact = parts[0] === scope;
         if (!exact && groups.get(url)?.exact) continue;
+        if (!matchesMembers(job,verdict)) continue;
         groups.set(url, {url, name, privacy, members:verdict.members, exact,
           countryId:destination, locationHint:locationHint || verdict.place,
           searchQuery:verdict.searchQuery, originalHint:locationHint});
@@ -77,18 +84,19 @@ async function searchTools(job, mode, useCache, industryId, keyword, industries)
       return terms;
     },
     async collect(q, signal, limit) {
-      const page = pages.find(p => p.q === q && p.limit >= limit);
+      const page = pages.find(p => p.q === q && p.limit >= limit &&
+        ((!job.minMembers && !job.maxMembers) || p.rows.filter(row => matchesMembers(job,row)).length >= limit));
       if (page) {
         stats.pagesReused = (stats.pagesReused || 0) + 1;
-        return page.rows.map(row => ({ ...row, searchQuery: q }));
+        return page.rows.filter(row => matchesMembers(job,row)).map(row => ({ ...row, searchQuery: q }));
       }
-      const rows = await collectFacebook(q,signal,limit);
+      const rows = await collectFacebook(q,signal,limit,job);
       stats.searches++;
       if (useCache && rows.length) {
         pages.unshift({ uid:job.uid, q, limit, rows:rows.slice(0,50), expires:Date.now()+600000 });
         pagesChanged = true;
       }
-      return rows.map(row => ({ ...row, searchQuery: q }));
+      return rows.filter(row => matchesMembers(job,row)).map(row => ({ ...row, searchQuery: q }));
     },
     intro(row) { return cache.get(aboutKey(row))?.data; },
     rememberIntro(row, hint) { remember(aboutKey(row),hint,24); },

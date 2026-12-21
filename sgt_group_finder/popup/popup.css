@@ -48,7 +48,7 @@ h2 { margin: 0 0 10px; font-size: 15px; }
 
 label { display: grid; gap: 3px; margin-bottom: 8px; font-weight: 600; font-size: 12px; }
 
-input[type="text"], input[type="password"], select {
+input[type="text"], input[type="password"], input[type="number"], select {
   width: 100%;
   min-width: 0;
   padding: 9px 10px;

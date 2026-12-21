@@ -20,6 +20,7 @@ function scanBlacklist(entries, blocked, job, industryId, keyword, seeds, tools,
   const terms = [keyword, ...(seeds || []), job.industry?.replace(/^\d+\.\s*/, "")]
     .filter(Boolean).map(placeText).filter(t => t.trim().length >= 3);
   for (const e of [...entries].reverse()) {
+    if (!matchesMembers(job,e)) continue;
     if ((e.uid && e.uid !== job.uid) || !e.name || blocked.has(e.url)) continue;
     if (!e.url || FeGroupUrl.facebookGroup(e.url) !== e.url) continue;
     const category = e.detectedIndustryId || e.sourceIndustryId || e.reviewIndustryId;
@@ -32,7 +33,7 @@ function scanBlacklist(entries, blocked, job, industryId, keyword, seeds, tools,
     if (!location) continue;
     const score = Number(relevant)*4 + Number(same)*2 + Number(!!e.detectedIndustryId);
     if ((ranked.get(e.url)?.score ?? -1) >= score) continue;
-    ranked.set(e.url, {score,row:{url:e.url,name:e.name,fromBlacklist:true,...location}});
+    ranked.set(e.url, {score,row:{url:e.url,name:e.name,members:e.members,fromBlacklist:true,...location}});
   }
   tools.stats.scanned = entries.length;
   tools.stats.candidates = ranked.size;

@@ -130,7 +130,7 @@ test("cooldown changes the search action and preserves the cache preference", as
   const {nodes,popup} = await openPopup();
   nodes.useCache.checked = false;
   popup.setTimeout = () => 0;
-  vm.runInContext("showProtection({used:30,limit:30,restUntil:Date.now()+600000})",popup);
+  vm.runInContext("showProtection({used:30,limit:30,resetAt:Date.now()+600000})",popup);
   assert.match(nodes.pageCount.textContent,/10:00/);
   assert.match(nodes.aiSearch.textContent,/dữ liệu có sẵn/);
   assert.equal(nodes.aiSearch.disabled,false);

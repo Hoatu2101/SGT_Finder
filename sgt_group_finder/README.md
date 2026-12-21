@@ -93,9 +93,9 @@ Trên LinkedIn, nút có thể nằm ở góc dưới bên phải trang nhóm, p
 
 ## Bảo vệ tài khoản và điều khiển lượt tìm
 
-Sau **30 lượt mở trang Facebook tự động**, tiện ích nghỉ **10 phút** tính từ lượt thứ 30. Mỗi trang tìm kiếm hoặc Giới thiệu tính một lượt, kể cả khi tải thất bại. Số lượt và thời điểm hết nghỉ được lưu theo hồ sơ Chrome. Đóng trình duyệt, đổi quốc gia hoặc đăng xuất Social360 không đặt lại bộ đếm.
+Bạn có **30 lượt mở trang Facebook tự động trong 10 phút**. Bộ đếm bắt đầu từ lượt đầu tiên và đặt lại sau 10 phút, kể cả khi còn lượt. Nếu dùng hết ở phút thứ 8, bạn chỉ cần chờ 2 phút. Mỗi trang tìm kiếm hoặc Giới thiệu tính một lượt, kể cả khi tải thất bại. Số lượt và thời điểm đặt lại được lưu theo hồ sơ Chrome. Đóng trình duyệt, đổi quốc gia hoặc đăng xuất Social360 không đặt lại bộ đếm.
 
-Khi hết lượt, bấm **Tìm trong dữ liệu có sẵn**. Tiện ích vẫn đối chiếu với Social360 và dùng Gemini để kiểm tra nhóm nếu cần. Bạn vẫn cần khóa Gemini và có thể phát sinh phí. Tiện ích không mở thêm trang Facebook. Khi hết 10 phút, bạn có lại 30 lượt. Bấm tìm để bắt đầu lượt mới. Tiện ích không tự chạy lại. Nếu Facebook yêu cầu xác minh, cảnh báo vẫn được giữ cho đến khi bạn kiểm tra tài khoản.
+Khi hết lượt, bấm **Tìm trong dữ liệu có sẵn**. Tiện ích vẫn đối chiếu với Social360 và dùng Gemini để kiểm tra nhóm nếu cần. Bạn vẫn cần khóa Gemini và có thể phát sinh phí. Tiện ích không mở thêm trang Facebook. Khi hết chu kỳ 10 phút, bạn có lại 30 lượt. Bấm tìm để bắt đầu lượt mới. Tiện ích không tự chạy lại. Nếu Facebook yêu cầu xác minh, cảnh báo vẫn được giữ cho đến khi bạn kiểm tra tài khoản.
 
 | Nút | Tác dụng |
 |---|---|
